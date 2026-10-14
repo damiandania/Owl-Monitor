@@ -123,6 +123,7 @@ final class AppState {
                 .map { (id: -$0.pid, leader: $0.pid, label: "\($0.project.name) · worker") }
         }
         pressure = PressureManager(app: self)
+        volume = VolumeController(app: self)
         liveScan = LiveScan(app: self)
         systemSampler.onStuck = { [weak self] in self?.pressure.evaluate() }
         // Refresh the pressure suggestions every 30s: prune dead processes, clear once the machine
@@ -134,6 +135,7 @@ final class AppState {
             // left running unsupervised. Then the same sweep runs on every tick as a safety net.
             // (PATH is warmed first, off the main thread, so those relaunches don't block on it.)
             ShellEnvironment.prefetch()
+            self?.volume.start()
             self?.sweepOrphans(recover: true)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
@@ -503,6 +505,7 @@ final class AppState {
     func shutdown() {
         ipcServer.stop()
         sleepGuard.disable()
+        volume.shutdown()   // destroys the audio tap, handing the output straight back
         let leaders = (sessions.values.map(\.pid) + builds.values.map(\.pid)
                        + workers.values.map(\.pid) + previews.values.map(\.pid)).filter { $0 > 0 }
         guard !leaders.isEmpty else { return }
@@ -601,6 +604,10 @@ final class AppState {
     // in PressureManager, created in init(). These shims keep the view-facing API on AppState so the
     // views are unchanged.
     @ObservationIgnored private(set) var pressure: PressureManager!
+    /// The volume control (`owl-monitor volume`, the notch indicator). Follows the default output device.
+    @ObservationIgnored private(set) var volume: VolumeController!
+    /// The same, non-optional, for views (the stored one is assigned in `init`, after `self` exists).
+    var volumeController: VolumeController { volume }
     var systemUnderPressure: Bool { pressure.systemUnderPressure }
     var isEvaluatingPressure: Bool { pressure.isEvaluating }
     var killSuggestions: [ResourceAdvisor.Recommendation] { pressure.killSuggestions }

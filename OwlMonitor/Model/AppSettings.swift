@@ -16,6 +16,13 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// Share RAM between servers: in auto heap mode, each launch gets an even split of the RAM left
     /// after macOS instead of the full learned heap (see `MemoryGuard.budgetedHeapGB`).
     var shareHeapBudget: Bool
+    /// Software volume for outputs with no hardware volume (an HDMI monitor): off until the user turns it on,
+    /// because it reads the system audio and needs the System Audio Recording permission.
+    var volumeEnabled: Bool
+    /// The software volume, 0…100, and whether it is muted. Kept across launches so the audio never comes
+    /// back at full scale.
+    var volumePercent: Int
+    var volumeMuted: Bool
     /// Stop a dev server or preview nobody has used (no browser connection, no output) for this many
     /// minutes. 0 = never.
     var idleStopMinutes: Int
@@ -48,6 +55,9 @@ struct AppSettings: Codable, Sendable, Equatable {
          defaultMemoryGB: Int = 4,
          shareHeapBudget: Bool = true,
          idleStopMinutes: Int = 0,
+         volumeEnabled: Bool = false,
+         volumePercent: Int = VolumeMath.defaultPercent,
+         volumeMuted: Bool = false,
          bars: [String] = AppSettings.defaultBars,
          showCharts: Bool = true,
          theme: String = "system",
@@ -66,6 +76,9 @@ struct AppSettings: Codable, Sendable, Equatable {
         self.defaultMemoryGB = defaultMemoryGB
         self.shareHeapBudget = shareHeapBudget
         self.idleStopMinutes = idleStopMinutes
+        self.volumeEnabled = volumeEnabled
+        self.volumePercent = VolumeMath.clamp(volumePercent)
+        self.volumeMuted = volumeMuted
         self.bars = bars
         self.showCharts = showCharts
         self.theme = theme
@@ -81,7 +94,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 
     // Tolerant decode so older settings.json (missing keys) still loads.
     enum CodingKeys: String, CodingKey {
-        case browser, editor, analysisModel, autoCloseOrphans, defaultMemoryGB, shareHeapBudget, idleStopMinutes, bars, showCharts, theme, terminalTheme, language
+        case browser, editor, analysisModel, autoCloseOrphans, defaultMemoryGB, shareHeapBudget, idleStopMinutes, volumeEnabled, volumePercent, volumeMuted, bars, showCharts, theme, terminalTheme, language
         case notificationsEnabled, notifyFailures, notifyRecovery, notifyBuilds, notifyPressure, notifyWebhookURL
     }
     init(from decoder: Decoder) throws {
@@ -93,6 +106,9 @@ struct AppSettings: Codable, Sendable, Equatable {
         defaultMemoryGB = try c.decodeIfPresent(Int.self, forKey: .defaultMemoryGB) ?? 4
         shareHeapBudget = try c.decodeIfPresent(Bool.self, forKey: .shareHeapBudget) ?? true
         idleStopMinutes = try c.decodeIfPresent(Int.self, forKey: .idleStopMinutes) ?? 0
+        volumeEnabled = try c.decodeIfPresent(Bool.self, forKey: .volumeEnabled) ?? false
+        volumePercent = VolumeMath.clamp(try c.decodeIfPresent(Int.self, forKey: .volumePercent) ?? VolumeMath.defaultPercent)
+        volumeMuted = try c.decodeIfPresent(Bool.self, forKey: .volumeMuted) ?? false
         bars = try c.decodeIfPresent([String].self, forKey: .bars) ?? AppSettings.defaultBars
         showCharts = try c.decodeIfPresent(Bool.self, forKey: .showCharts) ?? true
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "system"

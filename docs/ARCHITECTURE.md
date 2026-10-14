@@ -36,6 +36,9 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
   - `dm_tree_inbound_count(tree, n, excludePeer)` — connections a process tree *accepted from
     outside itself*: ESTABLISHED sockets on a port the tree LISTENs on whose peer is neither another
     process of the tree (a bundler ↔ its worker) nor `excludePeer` (Owl Monitor's own health probe).
+  - **`volume.c`** — the real-time half of the software volume: `dm_vol_render` multiplies the tap's audio by a gain that ramps
+    (~20 ms, so no clicks), maps channels by index and silences the rest; atomics only, no allocation or locks, so it can run on
+    Core Audio's real-time I/O thread. Starts from silence and fades up to the target.
   - `dm_memory_pressure_level()` — the kernel's `kern.memorystatus_vm_pressure_level` (1 normal ·
     2 warning · 4 critical), the signal behind Activity Monitor's memory graph.
 
@@ -46,6 +49,14 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
 - **`HeapScaling`** — pure heap-autoscale policy: the **4 → 6 → 8 → …** ladder (clamped to RAM) + OOM
   detection, shared by the dev server and the build. See **`docs/HEAP-AND-BUILD.md`** for the whole
   heap/build story.
+- **`VolumeController`** (+ `SoftwareVolumeEngine`, `AudioOutput`, `AudioCapturePermission`, `VolumeMath`, `VolumeSnapshot`) — the volume
+  control. It watches the DEFAULT output and decides who owns its volume: a device with a settable hardware volume → the commands drive
+  the real one (`AudioOutput`); one without → the software volume, only if the user enabled it AND `AudioCapture.status()` is
+  `granted`. The engine (`SoftwareVolumeEngine`) builds a global process tap (own process excluded, `mutedWhenTapped`), a private
+  aggregate device (tap in, real device out) and a callback into `volume.c`; it counts as running only once the callback has been
+  heard, and any failure destroys everything in the order that gives the audio back. The controller rebuilds on a default-output,
+  device-list or sample-rate change and after wake, and a watchdog restarts a stalled callback. `VolumeMath` (curve, 1/16 steps) and
+  `VolumeSnapshot` (the JSON contract) are pure.
 - **`MemoryGuard`** — pure, headless-tested memory policy: the shared-RAM heap budget
   (`budgetedHeapGB`), idle detection (`isIdle`), recognising the server's access-log echo of Owl
   Monitor's own health probe (`probeEchoPattern`), and the launch / swap warnings.

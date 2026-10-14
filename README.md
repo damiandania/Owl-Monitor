@@ -102,6 +102,13 @@ Everything acts on the project selected in the sidebar:
 
 Plus **Reveal in Finder**, and ⌘, for Settings.
 
+### 🔊 Software volume
+An HDMI monitor has no volume control, so macOS can't turn it down. Owl Monitor can: with **Settings → General → Sound → Software volume** (or `owl-monitor volume on`) it reads the system audio through a Core Audio *process tap* — the apps keep playing to the monitor, their original output muted while it reads — multiplies it by a gain, and plays the result on the real device. No driver to install, no admin password; if Owl Monitor quits or crashes, macOS drops the tap and the audio returns by itself. The cost is about 30 ms of added latency.
+- It only engages when the default output has **no hardware volume**; on speakers or a USB headset the commands drive the real system volume and nothing is intercepted.
+- It never starts without the **System Audio Recording** permission (without it a tap delivers silence while still muting the original — that would switch your audio off), proves audio is flowing before it counts as running, and tears everything down on any failure.
+- Follows the default output, the device list, sample-rate changes, sleep and wake. The level is remembered and the audio fades in from silence, so a restart never comes back at full scale.
+- A speaker badge in the notch shows the level for a moment after every change, and stays (struck through) while muted.
+
 ### 🔌 CLI + central hub
 - Drive everything from any terminal: `owl-monitor up` (idempotent) · `build` (**synchronous**; pauses servers + frees RAM) · `status [--json]` · `stop` · `restart` · `logs -f` · `logs --build` (the full error of the last build). **One supervised server per project**, several concurrently; the CLI **auto-starts the app** if the hub isn't running. Install it in one click from **Settings → Claude Code → Install CLI** (it's bundled in the app). → [CLI reference](#command-line-interface)
 
@@ -183,6 +190,7 @@ While the app is running it hosts a local hub (Unix socket). Any terminal — or
 | `owl-monitor stop [path] --force` | **Close everything** Owl Monitor runs for the project — server, preview, worker, build, and any leftover tree it started (found by its ownership tag, never by folder, so your editor and terminals are safe) — and drop it from the notch (*Idle*). Keeps the project, unlike `remove`. Alias: `close`. |
 | `owl-monitor awake [status\|add <min>\|off] [--json]` | The toolbar's **Keep Awake** cup from a terminal: `add 30` turns it on for 30 min, or adds 30 to what's left (1–1440). `--json` → `{active, indefinite, until, remainingSeconds}`. |
 | `owl-monitor quota [--json] [--refresh]` | The Claude and Codex usage windows the notch shows, with % left and when each resets, plus `shown`: which provider the notch displays. `--refresh` re-reads them first. |
+| `owl-monitor volume [status\|up\|down\|set <0-100>\|mute\|unmute\|on\|off] [--json]` | The **system volume** from a terminal, and a **software volume** for outputs that have none (an HDMI monitor). `up`/`down` move 1/16 like the keyboard keys. On a device with a hardware volume it drives the real one; on one without, the software volume (switch it on with `volume on`; needs the System Audio Recording permission). Reply = the state *after* the action: `{active, mode, enabled, percent, muted, device, reason, permission}`. |
 | `owl-monitor quota show claude\|codex` · `quota toggle` | Switch which provider the notch shows — the same switch as clicking it — and return the new state at once. |
 | `owl-monitor restart [path]` | Relaunch from **any** state — including `Failed` / `Idle`. |
 | `owl-monitor remove [path]` | Stop and **forget** the project. Aliases: `rm`, `forget`. |
@@ -273,7 +281,7 @@ A few non-obvious things this codebase gets right — each found and pinned down
 `bash tests/run-tests.sh` is the one command that verifies the whole project, in two phases (add `--unit` to skip the slower Phase 1):
 
 - **Phase 1 — full compile.** Regenerates the project and builds *both* targets (app + CLI), catching SwiftUI/view errors the standalone suites can't.
-- **Phase 2 — headless unit suites.** Each compiles the real source files standalone with `swiftc` (no Xcode host, no GUI): **spawn** · **metrics** · **detector** · **model** · **notifications** · **sampler** · **session** · **advisor** · **sleepguard** · **charts** · **memguard** · **argparse** · **git** · **hook** · **migration** · **procsupport** · **orphans** · **quota** · **ipc**. They run against real processes and sockets — e.g. `orphans` builds zombie trees the way production leaves them (own session, dead leader, an Apple-binary root) and checks the reaper finds and kills exactly those, and nothing else.
+- **Phase 2 — headless unit suites.** Each compiles the real source files standalone with `swiftc` (no Xcode host, no GUI): **spawn** · **metrics** · **detector** · **model** · **notifications** · **sampler** · **session** · **advisor** · **sleepguard** · **charts** · **memguard** · **argparse** · **git** · **hook** · **migration** · **procsupport** · **orphans** · **quota** · **volume** · **ipc**. They run against real processes and sockets — e.g. `orphans` builds zombie trees the way production leaves them (own session, dead leader, an Apple-binary root) and checks the reaper finds and kills exactly those, and nothing else.
 
 When adding a feature, prefer extracting its decision logic into a pure (ideally `nonisolated static`) function so it's unit-testable here, then add or extend a suite. The Claude integrations reuse the same read-only `ClaudeRunner.run` path and were additionally verified live against the logged-in `claude` CLI.
 

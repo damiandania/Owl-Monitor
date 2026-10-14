@@ -12,6 +12,7 @@ struct IPCRequest: Codable, Sendable {
     var json: Bool?          // awake / quota: reply with JSON instead of a human line
     var refresh: Bool?       // quota: re-read the providers and wait for fresh numbers
     var force: Bool?         // stop: close EVERYTHING for the project (see AppState.forceClose)
+    var value: Int?          // volume set: the percent
 }
 
 struct IPCServerInfo: Codable, Sendable {

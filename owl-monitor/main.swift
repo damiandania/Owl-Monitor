@@ -30,6 +30,12 @@ USAGE:
   owl-monitor quota [--json] [--refresh]   Claude and Codex usage windows (what the notch shows)
   owl-monitor quota show claude|codex      Switch which provider the notch shows (same as clicking it)
   owl-monitor quota toggle                 Switch to the other one
+  owl-monitor volume [status] [--json]   System volume (see below); the reply is the state AFTER the action
+  owl-monitor volume up|down        One step (1/16, like the keyboard keys); `up` also unmutes
+  owl-monitor volume set <0-100>    Set the level
+  owl-monitor volume mute|unmute
+  owl-monitor volume on|off         Turn the SOFTWARE volume on/off (for outputs with no volume of their own,
+                                    e.g. an HDMI monitor). On needs the System Audio Recording permission.
   owl-monitor version               Print the version (aliases: -v, --version)
   owl-monitor docs                  Print this help
 
@@ -302,6 +308,25 @@ case "quota":
                             sub: shownProvider,
                             json: a.flags.contains("--json") ? true : nil,
                             refresh: a.flags.contains("--refresh") ? true : nil))
+
+case "volume":
+    let a = DMParse.parse(rest, boolFlags: ["--json"], allowGB: false)
+    if let e = a.error { die(e) }
+    let sub = a.positionals.first ?? "status"
+    var percent: Int?
+    switch sub {
+    case "status", "up", "down", "mute", "unmute", "on", "off":
+        if a.positionals.count > 1 { die("too many arguments: \(a.positionals.dropFirst().joined(separator: " "))") }
+    case "set":
+        guard a.positionals.count == 2, let p = Int(a.positionals[1]), (0...100).contains(p) else {
+            die("usage: owl-monitor volume set <0-100>")
+        }
+        percent = p
+    default:
+        die("unknown volume command '\(sub)' (use status, up, down, set <0-100>, mute, unmute, on, off)")
+    }
+    runAndReport(IPCRequest(cmd: "volume", path: nil, name: nil, gb: nil, all: nil,
+                            sub: sub, json: a.flags.contains("--json") ? true : nil, value: percent))
 
 case "logs":
     let a = DMParse.parse(rest, boolFlags: ["-f", "--follow", "--build"], allowGB: false)

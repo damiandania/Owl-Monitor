@@ -26,6 +26,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Owl Monitor reads the system audio only to apply a software volume to outputs that have no volume control of their own (such as an HDMI monitor). Nothing is recorded or stored.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Damian. MIT License.</string>
 </dict>

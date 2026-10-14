@@ -218,6 +218,32 @@ final class IPCServer {
             app.removeProject(project.id)   // stops its server/build, then forgets it
             IPCIO.write(client, IPCMessage(type: "ok", message: "removed \(name)"))
 
+        case "volume":
+            // The same control the notch indicator shows. Every reply is the state AFTER the action; when
+            // the control isn't active the commands change nothing and `reason` says why.
+            let volume = app.volume!
+            let snapshot: VolumeSnapshot
+            switch req.sub ?? "status" {
+            case "status": snapshot = await volume.status()
+            case "up": snapshot = await volume.step(up: true)
+            case "down": snapshot = await volume.step(up: false)
+            case "mute": snapshot = await volume.setMuted(true)
+            case "unmute": snapshot = await volume.setMuted(false)
+            case "on": snapshot = await volume.setEnabled(true)
+            case "off": snapshot = await volume.setEnabled(false)
+            case "set":
+                guard let percent = req.value, (0...100).contains(percent) else {
+                    IPCIO.write(client, IPCMessage(type: "error", message: "volume set needs a percent between 0 and 100"))
+                    return
+                }
+                snapshot = await volume.set(percent: percent)
+            default:
+                IPCIO.write(client, IPCMessage(type: "error",
+                    message: "unknown volume command (use status, up, down, set <0-100>, mute, unmute, on, off)"))
+                return
+            }
+            IPCIO.write(client, IPCMessage(type: "ok", message: req.json == true ? snapshot.json : snapshot.text))
+
         case "awake":
             // Keep-awake is the same SleepGuard the toolbar cup drives, so what the CLI does is what the
             // app shows. Replies with the state AFTER the action, so the caller sees what really happened.

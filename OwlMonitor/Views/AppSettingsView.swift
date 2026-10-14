@@ -136,6 +136,21 @@ private struct GeneralSettings: View {
             } header: {
                 Text("Memory")
             }
+            Section {
+                Toggle(isOn: softwareVolume) {
+                    Text("Software volume")
+                    Text("For an output with no volume control of its own, such as an HDMI monitor: Owl Monitor reads the system audio and applies the volume itself. Needs the System Audio Recording permission. Drive it with `owl-monitor volume`.")
+                }
+                LabeledContent("Output") {
+                    Text(volumeStatusLine).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                }
+                if app.volumeController.reason == "permissionDenied" {
+                    Button("Open Privacy Settings") { NSWorkspace.shared.open(AudioCapture.settingsURL) }
+                }
+            } header: {
+                Text("Sound")
+            }
+            .task { await app.volumeController.refresh() }
         }
         .formStyle(.grouped)
         .navigationTitle("General")
@@ -169,6 +184,32 @@ private struct GeneralSettings: View {
     }
     private var autoClose: Binding<Bool> {
         .init(get: { app.settings.autoCloseOrphans }, set: { app.settings.autoCloseOrphans = $0; app.persistSettings() })
+    }
+    private var softwareVolume: Binding<Bool> {
+        .init(get: { app.settings.volumeEnabled }, set: { on in Task { _ = await app.volumeController.setEnabled(on) } })
+    }
+    /// One line on who owns the volume of the current output, in plain words.
+    private var volumeStatusLine: String {
+        let v = app.volumeController
+        let name = v.device?.name ?? String(localized: "No output")
+        let s = v.snapshot()
+        switch v.mode {
+        case .hardware: return String(format: String(localized: "%@ — system volume, %d%%"), name, s.percent)
+        case .software: return String(format: String(localized: "%@ — software volume, %d%%"), name, s.percent)
+        case .off:
+            let why: String
+            switch v.reason {
+            case "disabled": why = String(localized: "no volume control; turn the software volume on")
+            case "permissionNeeded": why = String(localized: "waiting for the System Audio Recording permission")
+            case "permissionPrompt": why = String(localized: "answer the macOS permission prompt")
+            case "permissionDenied": why = String(localized: "permission denied in Privacy & Security")
+            case "permissionUnknown": why = String(localized: "can't check the audio permission")
+            case "noOutput": why = String(localized: "no audio output")
+            case "sleeping": why = String(localized: "paused while the Mac sleeps")
+            default: why = v.reason ?? ""
+            }
+            return "\(name) — \(why)"
+        }
     }
     private var shareHeap: Binding<Bool> {
         .init(get: { app.settings.shareHeapBudget }, set: { app.settings.shareHeapBudget = $0; app.persistSettings() })

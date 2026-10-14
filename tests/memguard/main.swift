@@ -81,5 +81,65 @@ chk(MemoryGuard.isProbeEcho("GET /api/health 200 in 2ms", pattern: apiProbe)
     && !MemoryGuard.isProbeEcho("[200] / 3ms", pattern: apiProbe), "probe echo: custom health path, exact")
 chk(!MemoryGuard.isProbeEcho("[200] / 3ms", pattern: nil), "probe echo: no pattern → never")
 
+
+// --- volume math (software volume / `owl-monitor volume`) ---
+chk(VolumeMath.grid == [0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 63, 69, 75, 81, 88, 94, 100], "volume: the 1/16 grid", "\(VolumeMath.grid)")
+chk(VolumeMath.up(50) == 56 && VolumeMath.down(50) == 44, "volume: one step either side of 50")
+chk(VolumeMath.up(56) == 63 && VolumeMath.up(63) == 69, "volume: repeated up walks the grid, never stalls on a rounded value")
+chk(VolumeMath.up(53) == 56 && VolumeMath.down(53) == 50, "volume: from between two steps, the next grid value in that direction")
+chk(VolumeMath.up(100) == 100 && VolumeMath.down(0) == 0, "volume: stops at the ends")
+chk(VolumeMath.up(-20) == 6 && VolumeMath.down(500) == 94, "volume: out-of-range input is clamped first")
+var walk = 0, climbed: [Int] = []
+while walk < 100 { walk = VolumeMath.up(walk); climbed.append(walk) }
+chk(climbed.count == 16, "volume: 16 presses from silence to full", "\(climbed.count)")
+var back = 100, fell = 0
+while back > 0 { back = VolumeMath.down(back); fell += 1 }
+chk(fell == 16, "volume: 16 presses from full to silence", "\(fell)")
+chk(VolumeMath.gain(forPercent: 0) == 0 && VolumeMath.gain(forPercent: 100) == 1, "volume: 0 is silent and 100 is unity")
+chk(abs(VolumeMath.gain(forPercent: 50) - 0.25) < 1e-6, "volume: 50 % is a quarter of the amplitude (square law)")
+chk((0..<100).allSatisfy { VolumeMath.gain(forPercent: $0) < VolumeMath.gain(forPercent: $0 + 1) }, "volume: the gain rises strictly with the percent")
+chk(VolumeMath.gain(forPercent: 150) == 1 && VolumeMath.gain(forPercent: -5) == 0, "volume: gain is clamped")
+chk(VolumeMath.parsePercent("70") == 70 && VolumeMath.parsePercent(" 0 ") == 0 && VolumeMath.parsePercent("100") == 100, "volume: parses 0…100")
+chk(VolumeMath.parsePercent("101") == nil && VolumeMath.parsePercent("-1") == nil && VolumeMath.parsePercent("loud") == nil && VolumeMath.parsePercent("") == nil, "volume: rejects anything else")
+chk(VolumeMath.defaultPercent < 100 && VolumeMath.defaultPercent > 0, "volume: the first-run volume is neither silent nor full scale")
+
+
+// --- VolumeSnapshot: the JSON an external client reads from `owl-monitor volume --json` ---
+func vjson(_ s: VolumeSnapshot) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(s.json.utf8))) as? [String: Any] ?? [:] }
+let soft = VolumeSnapshot(active: true, mode: .software, enabled: true, percent: 56, muted: false, device: "MAG274Q QD E2", reason: nil, permission: "granted")
+let sj = vjson(soft)
+chk(sj["active"] as? Bool == true && sj["percent"] as? Int == 56 && sj["muted"] as? Bool == false && sj["device"] as? String == "MAG274Q QD E2",
+    "volume json: active / percent / muted / device")
+chk(sj["mode"] as? String == "software" && sj["enabled"] as? Bool == true && sj["permission"] as? String == "granted", "volume json: mode / enabled / permission")
+chk(sj["reason"] is NSNull, "volume json: no reason while active")
+let idle = VolumeSnapshot(active: false, mode: .off, enabled: false, percent: 50, muted: false, device: "MAG274Q QD E2", reason: "disabled", permission: "undetermined")
+let ij = vjson(idle)
+chk(ij["active"] as? Bool == false && ij["reason"] as? String == "disabled" && ij["mode"] as? String == "off", "volume json: inactive carries the reason")
+let hw = VolumeSnapshot(active: true, mode: .hardware, enabled: false, percent: 31, muted: true, device: "G432 Gaming Headset", reason: nil, permission: nil)
+chk(vjson(hw)["permission"] is NSNull && vjson(hw)["mode"] as? String == "hardware" && vjson(hw)["muted"] as? Bool == true, "volume json: hardware mode needs no permission")
+chk(VolumeSnapshot(active: false, mode: .off, enabled: false, percent: 0, muted: false, device: nil, reason: "noOutput", permission: nil).json.contains("\"device\" : null"),
+    "volume json: no device → null")
+chk(soft.text == "Volume 56% — software, MAG274Q QD E2", "volume text: active", soft.text)
+chk(hw.text == "Volume muted (31%) — hardware, G432 Gaming Headset", "volume text: muted", hw.text)
+chk(idle.text.contains("owl-monitor volume on"), "volume text: says how to turn it on", idle.text)
+let denied = VolumeSnapshot(active: false, mode: .off, enabled: true, percent: 50, muted: false, device: nil, reason: "permissionDenied", permission: "denied")
+chk(denied.text.contains("System Audio Recording"), "volume text: says where to allow it", denied.text)
+
+// --- the persisted settings ---
+let decoder = JSONDecoder()
+if let fresh = try? decoder.decode(AppSettings.self, from: Data("{}".utf8)) {
+    chk(!fresh.volumeEnabled && fresh.volumePercent == VolumeMath.defaultPercent && !fresh.volumeMuted, "volume settings: a fresh install is off, at the default level, unmuted")
+}
+if let old = try? decoder.decode(AppSettings.self, from: Data(#"{"volumePercent": 999}"#.utf8)) {
+    chk(old.volumePercent == 100, "volume settings: an out-of-range saved level is clamped")
+}
+if let negative = try? decoder.decode(AppSettings.self, from: Data(#"{"volumePercent": -4}"#.utf8)) {
+    chk(negative.volumePercent == 0, "volume settings: a negative level is clamped")
+}
+let kept = AppSettings(volumeEnabled: true, volumePercent: 31, volumeMuted: true)
+if let data = try? JSONEncoder().encode(kept), let back = try? decoder.decode(AppSettings.self, from: data) {
+    chk(back.volumeEnabled && back.volumePercent == 31 && back.volumeMuted, "volume settings: round-trip")
+} else { chk(false, "volume settings: round-trip") }
+
 print(fail == 0 ? "ALL MEMGUARD TESTS PASSED" : "\(fail) MEMGUARD TEST(S) FAILED")
 exit(Int32(fail))

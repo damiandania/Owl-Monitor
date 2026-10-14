@@ -116,6 +116,23 @@ with the decisions of PRs #3–#5.
 - **2026-10-14 — `iconPath` shares the app's resolver.** `ProjectIconView.faviconPath` is what the window uses to pick
   a favicon, so the CLI and the app can't disagree.
 
+## Volume
+
+- **2026-10-15 — The software volume never starts without the System Audio Recording permission.** With it denied, a process tap
+  still "succeeds" but delivers silence, while `mutedWhenTapped` silences the original — it would switch the Mac's audio off. The
+  status comes from the TCC framework (`TCCAccessPreflight`, private — there is no public API, which is how macOS's own tools and
+  open-source audio-capture apps read it); if it ever can't be read, the volume refuses to engage rather than guessing.
+- **2026-10-15 — The engine counts as running only after its callback has been heard** (a 2 s heartbeat check), and a watchdog restarts
+  it if the callback stalls. A device that starts but never calls back would leave the output muted with nothing playing.
+- **2026-10-15 — The DSP is in C and runs on Core Audio's real-time thread** (no dispatch queue). The first spike used a
+  user-interactive queue, which a busy 8 GB Mac can starve; the C side allocates nothing and takes no locks.
+- **2026-10-15 — Gain is ramped (20 ms), starts from silence, and the level is persisted.** A gain jump clicks; an engine restart must
+  never come back at full scale. Square-law curve: 50 % is a quarter of the amplitude, because loudness is heard logarithmically.
+- **2026-10-15 — Hardware volume wins.** If the default output has a settable volume the commands drive it and nothing is intercepted;
+  the tap exists only for outputs that have none. The tap excludes this process so our own output is never captured again.
+- **2026-10-15 — Software volume is opt-in** (`volume on` / Settings → Sound): it reads all system audio and needs a permission, so
+  it is never switched on by default.
+
 ## Tests
 
 - **2026-10-13 — Suites poll with a bound instead of sleeping fixed times.** The orphan and session suites

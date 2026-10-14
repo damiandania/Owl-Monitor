@@ -23,6 +23,12 @@
     "%@ was hung and has been restarted." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ estaba colgado y se reinició." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ était bloqué et a été redémarré." } } } },
+    "%@ — software volume, %d%%" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volumen por software, %d%%" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volume logiciel, %d%%" } } } },
+    "%@ — system volume, %d%%" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volumen del sistema, %d%%" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volume système, %d%%" } } } },
     "Activity" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Actividad" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Activité" } } } },
@@ -41,6 +47,9 @@
     "AI analysis" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Análisis con IA" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse par IA" } } } },
+    "answer the macOS permission prompt" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "responde al aviso de permiso de macOS" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "répondez à la demande d’autorisation de macOS" } } } },
     "Appearance" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Apariencia" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Apparence" } } } },
@@ -71,6 +80,9 @@
     "Builds (success / failure)" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilaciones (éxito / fallo)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Builds (succès / échec)" } } } },
+    "can't check the audio permission" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "no se puede comprobar el permiso de audio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "impossible de vérifier l’autorisation audio" } } } },
     "Categories" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Categorías" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Catégories" } } } },
@@ -146,6 +158,9 @@
     "Folder" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Carpeta" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dossier" } } } },
+    "For an output with no volume control of its own, such as an HDMI monitor: Owl Monitor reads the system audio and applies the volume itself. Needs the System Audio Recording permission. Drive it with `owl-monitor volume`." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Para una salida sin control de volumen propio, como un monitor HDMI: Owl Monitor lee el audio del sistema y aplica el volumen por su cuenta. Necesita el permiso de grabación de audio del sistema. Se controla con `owl-monitor volume`." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour une sortie sans réglage de volume propre, comme un moniteur HDMI : Owl Monitor lit l’audio du système et applique le volume lui-même. Nécessite l’autorisation d’enregistrement audio du système. Se pilote avec `owl-monitor volume`." } } } },
     "General" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "General" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Général" } } } },
@@ -200,12 +215,21 @@
     "Model" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modèle" } } } },
+    "Muted" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Silenciado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Muet" } } } },
     "Never" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Nunca" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Jamais" } } } },
+    "no audio output" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin salida de audio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "aucune sortie audio" } } } },
     "No history yet" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay historial" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pas encore d’historique" } } } },
+    "No output" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin salida" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune sortie" } } } },
     "No Projects" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin proyectos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet" } } } },
@@ -215,6 +239,9 @@
     "No projects yet — add one in the window." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay proyectos — agregá uno en la ventana." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet — ajoutez-en un dans la fenêtre." } } } },
+    "no volume control; turn the software volume on" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin control de volumen; activa el volumen por software" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "pas de réglage de volume ; activez le volume logiciel" } } } },
     "Not installed" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "No instalado" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Non installé" } } } },
@@ -239,6 +266,9 @@
     "Open in Editor" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el editor" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans l’éditeur" } } } },
+    "Open Privacy Settings" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Privacidad y seguridad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir Confidentialité et sécurité" } } } },
     "Open System Settings" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Ajustes del Sistema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir les Réglages Système" } } } },
@@ -251,9 +281,18 @@
     "Out of memory — retrying" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin memoria — reintentando" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mémoire insuffisante — nouvelle tentative" } } } },
+    "Output" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Salida" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sortie" } } } },
     "Package" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Paquete" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Paquet" } } } },
+    "paused while the Mac sleeps" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "en pausa mientras el Mac duerme" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en pause pendant la veille du Mac" } } } },
+    "permission denied in Privacy & Security" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "permiso denegado en Privacidad y seguridad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "autorisation refusée dans Confidentialité et sécurité" } } } },
     "Port" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Puerto" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Port" } } } },
@@ -314,6 +353,12 @@
     "Show processes" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar procesos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher les processus" } } } },
+    "Software volume" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen por software" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume logiciel" } } } },
+    "Sound" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sonido" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Son" } } } },
     "Start" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer" } } } },
@@ -373,6 +418,12 @@
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ne répond pas" } } } },
     "Used for" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Se usa para" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Utilisé pour" } } } }
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Utilisé pour" } } } },
+    "Volume muted" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen silenciado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume coupé" } } } },
+    "waiting for the System Audio Recording permission" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "esperando el permiso de grabación de audio del sistema" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en attente de l’autorisation d’enregistrement audio du système" } } } }
   }
 }
