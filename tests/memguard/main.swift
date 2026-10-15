@@ -104,6 +104,13 @@ chk(VolumeMath.parsePercent("101") == nil && VolumeMath.parsePercent("-1") == ni
 chk(VolumeMath.defaultPercent < 100 && VolumeMath.defaultPercent > 0, "volume: the first-run volume is neither silent nor full scale")
 
 
+// --- the native overlay's blocks: 16, filled like the system's ---
+chk(NativeVolumeHUD.filledBlocks(forPercent: 0) == 0 && NativeVolumeHUD.filledBlocks(forPercent: 100) == 16, "overlay: 0 and 100 → empty and full")
+chk(NativeVolumeHUD.filledBlocks(forPercent: 50) == 8 && NativeVolumeHUD.filledBlocks(forPercent: 69) == 11, "overlay: 50 % → 8 blocks, 69 % → 11")
+chk(NativeVolumeHUD.filledBlocks(forPercent: 3) == 0 && NativeVolumeHUD.filledBlocks(forPercent: 4) == 1, "overlay: rounds to the nearest block")
+chk(VolumeMath.grid.map(NativeVolumeHUD.filledBlocks(forPercent:)) == Array(0...16), "overlay: each 1/16 step fills exactly one more block")
+chk(NativeVolumeHUD.filledBlocks(forPercent: 500) == 16 && NativeVolumeHUD.filledBlocks(forPercent: -9) == 0, "overlay: out-of-range is clamped")
+
 // --- VolumeSnapshot: the JSON an external client reads from `owl-monitor volume --json` ---
 func vjson(_ s: VolumeSnapshot) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(s.json.utf8))) as? [String: Any] ?? [:] }
 let soft = VolumeSnapshot(active: true, mode: .software, enabled: true, percent: 56, muted: false, device: "MAG274Q QD E2", reason: nil, permission: "granted")

@@ -3,7 +3,7 @@ import Observation
 import CoreAudio
 import AppKit
 
-/// The volume control behind `owl-monitor volume` and the notch indicator.
+/// The volume control behind `owl-monitor volume`; every change is shown with the system's own volume overlay.
 ///
 /// It looks at the DEFAULT OUTPUT device and decides, every time that changes, who owns the volume:
 /// - the device has a hardware volume → the commands drive the system's real volume (nothing is intercepted);
@@ -22,17 +22,11 @@ final class VolumeController {
     private(set) var mode: Mode = .off
     private(set) var reason: String? = "starting"
     private(set) var device: AudioOutputDevice?
-    /// When the user last changed the volume or mute — the notch indicator shows itself for a moment after.
+    /// When the user last changed the volume or mute.
     private(set) var lastChangeAt: Date?
     /// Bumped whenever the level changes, so views that read the volume redraw.
     private(set) var revision = 0
 
-    /// The notch shows the volume for a moment after every change, and for as long as it is muted.
-    private(set) var indicatorVisible = false
-    private(set) var indicatorPercent = 0
-    private(set) var indicatorMuted = false
-    @ObservationIgnored private var flashUntil = Date.distantPast
-    @ObservationIgnored private var hideTask: Task<Void, Never>?
 
     @ObservationIgnored private unowned let app: AppState
     @ObservationIgnored private let engine = SoftwareVolumeEngine()
@@ -150,25 +144,17 @@ final class VolumeController {
         mode = newMode
         reason = newReason
         revision += 1
-        updateIndicator()
     }
 
-    private func flashIndicator() {
-        flashUntil = Date().addingTimeInterval(2.5)
-        updateIndicator()
-        hideTask?.cancel()
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.6))
-            guard !Task.isCancelled else { return }
-            self?.updateIndicator()
-        }
-    }
-
-    private func updateIndicator() {
-        let l = level()
-        indicatorPercent = l.percent
-        indicatorMuted = l.muted
-        indicatorVisible = mode != .off && (l.muted || Date() < flashUntil)
+    /// A volume COMMAND is consent to the software volume: on an output with no volume of its own, the first
+    /// `up` / `down` / `set` / `mute` switches it on (and brings up macOS's permission prompt if it was never
+    /// asked) instead of answering "disabled" and leaving the user wondering why nothing happened.
+    private func enableOnCommand() async {
+        guard mode == .off, reason == "disabled" else { return }
+        app.settings.volumeEnabled = true
+        app.persistSettings()
+        if AudioCapture.status() == .undetermined { requestPermission() }
+        await refresh()
     }
 
     private func startEngine(on output: AudioOutputDevice) async -> String? {
@@ -276,6 +262,7 @@ final class VolumeController {
 
     func set(percent: Int) async -> VolumeSnapshot {
         await refresh()
+        await enableOnCommand()
         write(percent: VolumeMath.clamp(percent), muted: percent > 0 ? false : nil)
         return snapshot()
     }
@@ -283,6 +270,7 @@ final class VolumeController {
     /// One 1/16 step up or down. Up also unmutes (as the keyboard key does); down leaves mute alone.
     func step(up: Bool) async -> VolumeSnapshot {
         await refresh()
+        await enableOnCommand()
         let now = level().percent
         write(percent: up ? VolumeMath.up(now) : VolumeMath.down(now), muted: up ? false : nil)
         return snapshot()
@@ -290,6 +278,7 @@ final class VolumeController {
 
     func setMuted(_ muted: Bool) async -> VolumeSnapshot {
         await refresh()
+        await enableOnCommand()
         write(percent: nil, muted: muted)
         return snapshot()
     }
@@ -323,6 +312,12 @@ final class VolumeController {
     private func write(percent: Int?, muted: Bool?) {
         switch mode {
         case .off:
+            // Waiting on the permission (or a failed start): keep the level the user asked for, so the engine
+            // starts at it once it can. With the software volume off, a command changes nothing.
+            guard app.settings.volumeEnabled, let r = reason, r.hasPrefix("permission") || r.hasPrefix("failed") else { return }
+            if let percent { app.settings.volumePercent = percent }
+            if let muted { app.settings.volumeMuted = muted }
+            app.persistSettings()
             return
         case .hardware:
             guard let d = device else { return }
@@ -349,6 +344,7 @@ final class VolumeController {
         }
         lastChangeAt = Date()
         revision += 1
-        flashIndicator()
+        let shown = level()
+        NativeVolumeHUD.show(percent: shown.percent, muted: shown.muted)
     }
 }

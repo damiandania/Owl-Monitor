@@ -130,8 +130,15 @@ with the decisions of PRs #3–#5.
   never come back at full scale. Square-law curve: 50 % is a quarter of the amplitude, because loudness is heard logarithmically.
 - **2026-10-15 — Hardware volume wins.** If the default output has a settable volume the commands drive it and nothing is intercepted;
   the tap exists only for outputs that have none. The tap excludes this process so our own output is never captured again.
-- **2026-10-15 — Software volume is opt-in** (`volume on` / Settings → Sound): it reads all system audio and needs a permission, so
-  it is never switched on by default.
+- **2026-10-15 — Software volume is opt-in, and a volume command is the opt-in.** It reads all system audio and needs a permission, so it
+  is off until asked; but answering `up` with `disabled` on a monitor that has no volume looked like a bug. The first up/down/set/mute on
+  an output with none switches it on (and requests the permission). While the permission is pending, commands keep the requested level.
+- **2026-10-15 — The feedback is macOS's own volume overlay, not a notch badge.** A badge in the notch was built first; the native
+  overlay (private `OSDManager.showImage:…filledChiclets:totalChiclets:`, 16 blocks, on the display under the pointer) looks like the
+  keyboard keys' and reads better, so the badge was removed. Core Audio changes never show the overlay by themselves.
+- **2026-10-15 — eqMac was inspected before building this.** It installs an Audio Server plug-in (a virtual device with its own volume and
+  mute controls, root required), so the system's keys and overlay work natively and the app only forwards the level to the real output.
+  That needs a driver install; a tap does not, at the price of the keys not reaching an output that has no volume control.
 
 ## Tests
 

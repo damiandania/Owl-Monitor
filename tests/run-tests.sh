@@ -77,7 +77,7 @@ build_run advisor "$ROOT/tests/advisor/main.swift" \
 build_run sleepguard "$ROOT/tests/sleepguard/main.swift" "$SRC/Core/SleepGuard.swift"
 build_run charts "$ROOT/tests/charts/main.swift" "$SRC/Core/MetricChartMath.swift"
 build_run memguard "$ROOT/tests/memguard/main.swift" "$SRC/Core/MemoryGuard.swift" "$SRC/Core/VolumeMath.swift" \
-  "$SRC/Core/VolumeSnapshot.swift" "$SRC/Model/AppSettings.swift" "$SRC/Core/JSONFileStore.swift" "$SRC/Core/AppLog.swift"
+  "$SRC/Core/VolumeSnapshot.swift" "$SRC/Core/NativeVolumeHUD.swift" "$SRC/Model/AppSettings.swift" "$SRC/Core/JSONFileStore.swift" "$SRC/Core/AppLog.swift"
 build_run argparse "$ROOT/tests/argparse/main.swift" "$ROOT/owl-monitor/ArgParse.swift"
 build_run git    "$ROOT/tests/git/main.swift" "$SRC/Core/GitInfo.swift"
 build_run hook   "$ROOT/tests/hook/main.swift" "$SRC/Core/ClaudeHookInstaller.swift"

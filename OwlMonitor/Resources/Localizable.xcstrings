@@ -215,9 +215,6 @@
     "Model" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modèle" } } } },
-    "Muted" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Silenciado" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Muet" } } } },
     "Never" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Nunca" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Jamais" } } } },
@@ -419,9 +416,6 @@
     "Used for" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Se usa para" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Utilisé pour" } } } },
-    "Volume muted" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen silenciado" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume coupé" } } } },
     "waiting for the System Audio Recording permission" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "esperando el permiso de grabación de audio del sistema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "en attente de l’autorisation d’enregistrement audio du système" } } } }

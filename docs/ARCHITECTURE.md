@@ -56,7 +56,8 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
   aggregate device (tap in, real device out) and a callback into `volume.c`; it counts as running only once the callback has been
   heard, and any failure destroys everything in the order that gives the audio back. The controller rebuilds on a default-output,
   device-list or sample-rate change and after wake, and a watchdog restarts a stalled callback. `VolumeMath` (curve, 1/16 steps) and
-  `VolumeSnapshot` (the JSON contract) are pure.
+  `VolumeSnapshot` (the JSON contract) are pure. `NativeVolumeHUD` draws the system's own volume overlay through the private
+  `OSDManager` (OSD.framework) after each change; it is cosmetic and returns false if the symbol ever disappears.
 - **`MemoryGuard`** — pure, headless-tested memory policy: the shared-RAM heap budget
   (`budgetedHeapGB`), idle detection (`isIdle`), recognising the server's access-log echo of Owl
   Monitor's own health probe (`probeEchoPattern`), and the launch / swap warnings.

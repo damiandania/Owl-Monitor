@@ -41,7 +41,6 @@ struct QuotaHUDView: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            if appState.volumeController.indicatorVisible { volumeBadge }
             switch source {
             case .claude:
                 Image("ClaudeLogo").renderingMode(.template).resizable().scaledToFit()
@@ -75,27 +74,8 @@ struct QuotaHUDView: View {
         .onChange(of: claudeQuota.fiveHour == nil) { _, _ in onContentChange() }
         .onChange(of: claudeQuota.sevenDay == nil) { _, _ in onContentChange() }
         .onChange(of: claudeQuota.status) { _, _ in onContentChange() }
-        .onChange(of: appState.volumeController.indicatorVisible) { _, _ in onContentChange() }
         .onChange(of: gptQuota.hasData) { _, _ in onContentChange() }
         .onChange(of: gptQuota.status) { _, _ in onContentChange() }
-    }
-
-    /// The volume, for a moment after it changes and for as long as it is muted: a speaker glyph that reflects
-    /// the level (struck through when muted) and the percentage.
-    private var volumeBadge: some View {
-        let volume = appState.volumeController
-        let muted = volume.indicatorMuted
-        let symbol = muted || volume.indicatorPercent == 0 ? "speaker.slash.fill"
-            : volume.indicatorPercent < 34 ? "speaker.wave.1.fill"
-            : volume.indicatorPercent < 67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
-        return HStack(spacing: 3) {
-            Image(systemName: symbol).frame(width: 14)
-            if !muted { Text("\(volume.indicatorPercent)%") }
-        }
-        .foregroundStyle(muted ? Color.orange : Color.white.opacity(0.92))
-        .transition(.opacity)
-        .help(muted ? "Muted" : "Volume \(volume.indicatorPercent)%")
-        .accessibilityLabel(muted ? "Volume muted" : "Volume \(volume.indicatorPercent) percent")
     }
 
     /// Shown INSTEAD OF the percentages when a probe can't get a real reading — a frozen old value
@@ -354,8 +334,6 @@ final class QuotaHUDController {
     private var statusWidth: CGFloat = 130
     private var didInstallStatusStrip = false
     private static let quotaWidth: CGFloat = 130
-    /// Extra room the volume badge takes on the right while it is showing.
-    private static let volumeWidth: CGFloat = 62
 
     init(claudeQuota: ClaudeQuotaMonitor, gptQuota: CodexQuotaMonitor, appState: AppState) {
         self.appState = appState
@@ -493,7 +471,7 @@ final class QuotaHUDController {
     @objc private func reposition() {
         guard let screen = NSScreen.notched else { return }
         let leftWidth = statusWidth
-        let rightWidth = Self.quotaWidth + (appState.volumeController.indicatorVisible ? Self.volumeWidth : 0)
+        let rightWidth = Self.quotaWidth
         let frame: NSRect
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             let h = left.height

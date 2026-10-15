@@ -90,12 +90,14 @@ owl-monitor stop <path> --force     # close everything Owl Monitor runs for the 
   owl-monitor volume status --json   # {"active":true,"device":"MacBook Air Speakers","enabled":false,"mode":"hardware","muted":false,"percent":69,"permission":"undetermined","reason":null}
   owl-monitor volume up | down       # one step of 1/16 (0 6 13 19 25 31 38 44 50 56 63 69 75 81 88 94 100); `up` also unmutes
   owl-monitor volume set 40 | mute | unmute
-  owl-monitor volume on | off        # the SOFTWARE volume, for outputs with no hardware volume (an HDMI monitor)
+  owl-monitor volume on | off        # the SOFTWARE volume, for outputs with no hardware volume (an HDMI monitor). The first
+  #                                    up/down/set/mute on such an output turns it on by itself, so `on` is only needed to switch it off/on explicitly.
   ```
 
   `mode` is `hardware` (the output has a volume; the commands drive the real one), `software` (Owl Monitor applies it), or `off`
   (`active:false`, with `reason`: `disabled`, `permissionNeeded`, `permissionPrompt`, `permissionDenied`, `permissionUnknown`,
-  `noOutput`, `sleeping`, `failed: …`). When inactive the commands change nothing. `volume on` may bring up macOS's System Audio
+  `noOutput`, `sleeping`, `failed: …`). When inactive the commands change nothing (while waiting on the permission they keep the level you
+  asked for, and the engine starts at it once macOS allows). Every change draws macOS's own volume overlay. `volume on` may bring up macOS's System Audio
   Recording prompt; if it was refused, allow Owl Monitor under System Settings › Privacy & Security. The software volume follows the
   default output (switching to headphones hands the volume to them), and is square-law (50 % is −12 dB).
 
