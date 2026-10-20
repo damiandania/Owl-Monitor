@@ -81,6 +81,10 @@ extension AppState {
         sessions[id]?.stop(); sessions[id] = nil
         builds[id]?.stop(); builds[id] = nil
         workers[id]?.stop(); workers[id] = nil
+        if let path = projects.first(where: { $0.id == id })?.path {
+            FaviconFetcher.removeCached(forProjectPath: path)
+            ProjectIconView.forget(path)
+        }
         projects.removeAll { $0.id == id }
         // Drop the removed project's entries from the in-app feed so no dead notification lingers
         // (clicking one would try to focus a project that no longer exists). History on disk is kept.
@@ -133,6 +137,21 @@ extension AppState {
 
     /// Persist the last successful build's wall-clock duration — the ETA for the next build's
     /// progress bar. Survives relaunch/reinstall (it rides along in projects.json).
+    /// A server just became ready: if the project has no icon FILE, download the one its page declares (Next.js, for
+    /// one, generates `app/icon.tsx` when served), so the project keeps an icon even with the server stopped.
+    func fetchServedFavicon(for id: Project.ID) {
+        guard let project = projects.first(where: { $0.id == id }),
+              ProjectIconView.projectFileIcon(for: project.path) == nil else { return }
+        let runner = [sessions[id], previews[id]].compactMap { $0 }.first { $0.state.isActive }
+        guard let port = runner?.effectivePort else { return }
+        let path = project.path
+        Task { @MainActor in
+            guard await FaviconFetcher.fetch(port: port, projectPath: path) != nil else { return }
+            ProjectIconView.forget(path)
+            FaviconStore.shared.bump()
+        }
+    }
+
     /// Remember how long a launch took to become ready; the median of the last few is the ETA for the next.
     func recordLaunch(_ seconds: TimeInterval, urlAt: TimeInterval?, preview: Bool, for id: Project.ID) {
         mutate(id) {

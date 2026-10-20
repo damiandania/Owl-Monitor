@@ -140,6 +140,14 @@ with the decisions of PRs #3–#5.
   mute controls, root required), so the system's keys and overlay work natively and the app only forwards the level to the real output.
   That needs a driver install; a tap does not, at the price of the keys not reaching an output that has no volume control.
 
+## Icons
+
+- **2026-10-20 — A project's icon can come from its running server.** Frameworks like Next.js generate the favicon when serving (`app/icon.tsx`), so no
+  file exists for the folder lookup to find. When a server becomes ready and the project has no icon FILE, `FaviconFetcher` reads the page's
+  `<link rel="icon">` and downloads it into `Application Support/OwlMonitor/icons/`, so the icon survives with the server stopped. A file in the
+  project always wins; the largest declared size (or a scalable icon) is chosen; only `localhost` is contacted — an icon hosted elsewhere is
+  skipped, never fetched; the bytes must decode as an image and stay under 2 MB. Removing the project deletes its cached icon.
+
 ## Tests
 
 - **2026-10-13 — Suites poll with a bound instead of sleeping fixed times.** The orphan and session suites

@@ -92,6 +92,7 @@ build_run orphans "$ROOT/tests/orphans/main.swift" "$SRC/Core/OrphanReaper.swift
   -import-objc-header "$HDR"
 build_run quota -enable-bare-slash-regex "$ROOT/tests/quota/main.swift" "$SRC/Core/ClaudeQuotaMonitor.swift" "$SRC/Core/QuotaReport.swift"
 build_run volume "$ROOT/tests/volume/main.swift" "$SYS/volume.c" -import-objc-header "$HDR"
+build_run favicon -enable-bare-slash-regex "$ROOT/tests/favicon/main.swift" "$SRC/Core/FaviconFetcher.swift"
 build_run ipc    "$ROOT/tests/ipc/main.swift" "$SRC/Core/IPCIO.swift" "$SRC/Model/IPCProtocol.swift" \
   "$SYS/ipc.c" -import-objc-header "$HDR"
 
