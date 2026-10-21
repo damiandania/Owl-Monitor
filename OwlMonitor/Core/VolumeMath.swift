@@ -41,9 +41,10 @@ enum VolumeMath {
     }
 
     /// Seconds between SILENT checks of a device that isn't playing audio (nothing is muted by them, so they can
-    /// go on for as long as it takes): 3, 6, 12, then every 30 — forever, until it plays or the user gives up.
+    /// go on for as long as it takes): 5, 10, 20, then every 30 — forever, until it plays or the user gives up.
+    /// A check on a dead output itself blocks for ~10 s, so these are spaced from its end.
     static func probeDelay(afterChecks checks: Int) -> Double {
-        let delays: [Double] = [3, 6, 12]
+        let delays: [Double] = [5, 10, 20]
         return checks >= 1 && checks <= delays.count ? delays[checks - 1] : 30
     }
 

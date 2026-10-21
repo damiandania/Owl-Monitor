@@ -145,7 +145,7 @@ with the decisions of PRs #3–#5.
   (signature of output UIDs + default, not the raw device list) or for `volume on` / `volume restart`.
 - **2026-10-21 — The device is probed before anything is tapped.** `AudioOutput.deviceIsPlaying` opens a plain I/O callback on the real
   output and waits for it to fire. A wedged sink (an HDMI monitor after rapid switching) never calls back; the start then fails as
-  `deviceNotPlaying` with nothing muted, and since that check is free it is repeated every 3, 6, 12, then 30 s for as long as it takes, so the
+  `deviceNotPlaying` with nothing muted, and since that check is free it is repeated every 5, 10, 20, then 30 s for as long as it takes, so the
   volume engages on its own when the output plays again. A Core Audio call that never returns is reported as `audioServiceUnresponsive` after
   12 s and no further work is queued behind it.
 - **2026-10-21 — Volume commands never wait on a start.** They answer within a few seconds (`reason: "starting"` while one is under way),

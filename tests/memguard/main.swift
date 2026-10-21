@@ -110,7 +110,7 @@ chk((1...6).map { VolumeMath.retryDelay(afterFailures: $0) } == [2, 4, 8, 15, 30
 chk(VolumeMath.retryDelay(afterFailures: 7) == nil && VolumeMath.retryDelay(afterFailures: 500) == nil, "retry: gives up after six, until the audio setup changes or the user asks")
 chk(zip((1...5).map { VolumeMath.retryDelay(afterFailures: $0)! }, (2...6).map { VolumeMath.retryDelay(afterFailures: $0)! }).allSatisfy { $0 <= $1 }, "retry: the delay never shrinks")
 chk(VolumeMath.retryDelay(afterFailures: 1)! >= 2, "retry: never immediate (an instant retry loop is what hammered the audio server)")
-chk((1...5).map { VolumeMath.probeDelay(afterChecks: $0) } == [3, 6, 12, 30, 30], "probe: 3, 6, 12, then every 30 seconds")
+chk((1...5).map { VolumeMath.probeDelay(afterChecks: $0) } == [5, 10, 20, 30, 30], "probe: 5, 10, 20, then every 30 seconds")
 chk(VolumeMath.probeDelay(afterChecks: 0) == 30 && VolumeMath.probeDelay(afterChecks: 100000) == 30, "probe: never ends, never tighter than 30 s once settled")
 
 // --- the native overlay's blocks: 16, filled like the system's ---

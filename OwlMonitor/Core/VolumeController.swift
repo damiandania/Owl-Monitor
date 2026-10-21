@@ -50,6 +50,9 @@ final class VolumeController {
     @ObservationIgnored private var lastSignature = ""
     /// An engine start is under way (it can take a few seconds).
     @ObservationIgnored private var isStarting = false
+    /// The last start found the output not playing, so the one under way is a re-check: keep reporting that reason
+    /// rather than "starting" (a check on a dead output blocks for ~10 s, which would hide it most of the time).
+    private var isReChecking: Bool { reason == "deviceNotPlaying" || reason == "audioServiceUnresponsive" }
     /// A call into the audio server never returned: the engine queue is stuck behind it. While this is set no new
     /// engine work is queued (it would only pile up and then run in a burst when the server wakes).
     @ObservationIgnored private var audioServiceWedged = false
@@ -399,7 +402,7 @@ final class VolumeController {
         return VolumeSnapshot(
             active: mode != .off, mode: mode, enabled: app.settings.volumeEnabled,
             percent: l.percent, muted: l.muted, device: device?.name,
-            reason: mode == .off ? (isStarting ? "starting" : reason) : nil,
+            reason: mode == .off ? (isStarting && !isReChecking ? "starting" : reason) : nil,
             permission: AudioCapture.status()?.rawValue)
     }
 
