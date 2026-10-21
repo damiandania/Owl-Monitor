@@ -123,6 +123,46 @@ enum AudioOutput {
         return n > 0 && channelElements.allSatisfy(settable) ? channelElements : []
     }
 
+    /// Whether the device is actually consuming audio: opens an I/O callback on the REAL device (no tap, nothing
+    /// muted — it just writes silence) and waits for it to be called. A sink that is wedged — an HDMI output
+    /// after rapid switching, say — never calls back, and no software volume can work through it. Blocking: call
+    /// it off the main thread; Core Audio itself can stall while the audio service is stuck, so the caller must
+    /// bound its own wait.
+    static func deviceIsPlaying(_ id: AudioObjectID, timeout: Double) -> Bool {
+        let rate = max(nominalSampleRate(of: id), 44100)
+        guard let counter = dm_vol_create(0, rate) else { return false }   // reused only for its render counter
+        defer { dm_vol_destroy(counter) }
+        nonisolated(unsafe) let renderer = counter
+        var proc: AudioDeviceIOProcID?
+        guard AudioDeviceCreateIOProcIDWithBlock(&proc, id, nil, { _, input, _, output, _ in
+            dm_vol_render(renderer, input, output)
+        }) == noErr, let proc else { return false }
+        defer { AudioDeviceDestroyIOProcID(id, proc) }
+        guard AudioDeviceStart(id, proc) == noErr else { return false }
+        defer { AudioDeviceStop(id, proc) }
+        let deadline = Date().addingTimeInterval(timeout)
+        while dm_vol_callbacks(counter) == 0 {
+            guard Date() < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return true
+    }
+
+    /// The device's current nominal sample rate, or 0.
+    static func nominalSampleRate(of id: AudioObjectID) -> Double {
+        var a = address(kAudioDevicePropertyNominalSampleRate)
+        var v: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &v) == noErr ? v : 0
+    }
+
+    /// A fingerprint of the audio setup: every output's UID plus the default one. It changes only when a device
+    /// appears or goes away, or the default moves — NOT when the audio server reshuffles its own object list
+    /// (which creating our private aggregate device also does).
+    static func outputsSignature() -> String {
+        (allOutputs().map(\.uid).sorted() + [defaultOutput()?.uid ?? "-"]).joined(separator: "|")
+    }
+
     static func outputChannelCount(_ id: AudioObjectID) -> Int {
         var a = address(kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeOutput)
         var size: UInt32 = 0

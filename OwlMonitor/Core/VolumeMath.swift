@@ -30,6 +30,23 @@ enum VolumeMath {
         return p * p
     }
 
+    /// Seconds to wait before retrying a software-volume start that has failed `failures` times in a row (1 = the
+    /// first failure), or nil to stop retrying until the audio setup changes or the user asks. Grows — 2, 4, 8, 15,
+    /// 30, 30 — and ends after six: an immediate, endless retry hammered the audio server (each attempt mutes and
+    /// un-mutes the output) and is what once left the sound unusable.
+    static func retryDelay(afterFailures failures: Int) -> Double? {
+        let delays: [Double] = [2, 4, 8, 15, 30, 30]
+        guard failures >= 1, failures <= delays.count else { return nil }
+        return delays[failures - 1]
+    }
+
+    /// Seconds between SILENT checks of a device that isn't playing audio (nothing is muted by them, so they can
+    /// go on for as long as it takes): 3, 6, 12, then every 30 — forever, until it plays or the user gives up.
+    static func probeDelay(afterChecks checks: Int) -> Double {
+        let delays: [Double] = [3, 6, 12]
+        return checks >= 1 && checks <= delays.count ? delays[checks - 1] : 30
+    }
+
     /// A volume command word → its argument, or nil: "set 70", "70", "+" … — the CLI accepts 0…100 only.
     static func parsePercent(_ text: String) -> Int? {
         guard let n = Int(text.trimmingCharacters(in: .whitespaces)), (0...100).contains(n) else { return nil }

@@ -41,6 +41,18 @@ final class VolumeController {
     @ObservationIgnored private var volumeBeforeMute: [String: Float] = [:]
     /// The macOS permission prompt is on screen.
     @ObservationIgnored private var promptShowing = false
+    /// Consecutive failed engine starts, and the pending retry. A failure retries after a growing delay
+    /// (`VolumeMath.retryDelay`), a few times; then it waits for the audio setup to change or for a command (`volume on` / `restart`).
+    /// Retrying at once, as the first version did, hammered the audio server — each attempt mutes and un-mutes
+    /// the output — and the aggregate device it creates triggered the very refresh that retried.
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var lastSignature = ""
+    /// An engine start is under way (it can take a few seconds).
+    @ObservationIgnored private var isStarting = false
+    /// A call into the audio server never returned: the engine queue is stuck behind it. While this is set no new
+    /// engine work is queued (it would only pile up and then run in a burst when the server wakes).
+    @ObservationIgnored private var audioServiceWedged = false
     @ObservationIgnored private var started = false
 
     init(app: AppState) { self.app = app }
@@ -54,7 +66,7 @@ final class VolumeController {
         for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
             var address = AudioOutput.address(selector)
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                Task { @MainActor in self?.scheduleRefresh() }
+                Task { @MainActor in self?.audioSetupChanged() }
             }
             let object = AudioObjectID(kAudioObjectSystemObject)
             if AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block) == noErr {
@@ -67,7 +79,10 @@ final class VolumeController {
         }))
         observers.append((workspace, workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             // Give the audio hardware a moment to come back before rebuilding the tap.
-            Task { @MainActor in self?.scheduleRefresh(after: .seconds(1.5)) }
+            Task { @MainActor in
+                self?.failures = 0
+                self?.scheduleRefresh(after: .seconds(2))
+            }
         }))
         // The permission can be flipped in System Settings; pick it up when the user comes back.
         let center = NotificationCenter.default
@@ -81,10 +96,25 @@ final class VolumeController {
     /// Release everything (quit): destroying the tap hands the audio straight back to the output.
     func shutdown() {
         watchdog?.cancel()
+        retryTask?.cancel()
         engine.stop()
     }
 
     // MARK: - Following the audio setup
+
+    /// A device appeared or went away, or the default output moved. Acts only if the audio setup really changed
+    /// (the audio server also announces its own bookkeeping, and creating our private aggregate device is one of
+    /// those), waits for the device to settle — an HDMI sink needs a moment after it is selected — and gives a
+    /// failed engine a fresh set of retries.
+    private func audioSetupChanged() {
+        Task { [weak self] in
+            let signature = await Task.detached { AudioOutput.outputsSignature() }.value
+            guard let self, signature != self.lastSignature else { return }
+            self.lastSignature = signature
+            self.failures = 0
+            self.scheduleRefresh(after: .seconds(1))
+        }
+    }
 
     private func scheduleRefresh(after delay: Duration = .milliseconds(300)) {
         debounce?.cancel()
@@ -107,8 +137,20 @@ final class VolumeController {
         await work.value
     }
 
+    /// Wait for `operation` at most `seconds`: a volume command must answer promptly even when an engine start
+    /// is in flight behind it (which can take seconds, or longer while the audio server is busy).
+    private func bounded(_ seconds: Double, _ operation: @escaping @MainActor () async -> Void) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            Task { await operation(); if !resumed { resumed = true; continuation.resume() } }
+            Task { try? await Task.sleep(for: .seconds(seconds)); if !resumed { resumed = true; continuation.resume() } }
+        }
+    }
+
     private func performRefresh() async {
-        let output = AudioOutput.defaultOutput()
+        // The audio server can block these queries while devices are changing: never on the main thread.
+        let (output, signature) = await Task.detached { (AudioOutput.defaultOutput(), AudioOutput.outputsSignature()) }.value
+        lastSignature = signature
         device = output
         retargetRateListener(to: output?.id)
 
@@ -129,13 +171,76 @@ final class VolumeController {
             await finish(.software, reason: nil)
             return
         }
-        if let failure = await startEngine(on: output) {
-            AppLog.shared.event("Volume: software volume could not start on \(output.name) — \(failure)")
-            await finish(.off, reason: "failed: \(failure)")
+        isStarting = true
+        let failure = await startEngine(on: output)
+        isStarting = false
+        if let failure {
+            // A start cancelled in the middle (sleep, turned off) is not a failure worth retrying.
+            guard failure != .cancelled else { await finish(.off, reason: "starting"); return }
+            failures += 1
+            AppLog.shared.event("Volume: software volume could not start on \(output.name) (attempt \(failures)) — \(failure.text)")
+            await finish(.off, reason: failure.reason)
+            scheduleRetry(silent: failure.isSilentToProbe)
             return
         }
+        failures = 0
+        retryTask?.cancel()
         AppLog.shared.event("Volume: software volume on \(output.name)")
         await finish(.software, reason: nil)
+    }
+
+    /// Why a start failed, in the words clients see.
+    private enum StartFailure: Equatable {
+        case cancelled
+        /// The device never called back — nothing was tapped or muted.
+        case deviceNotPlaying
+        /// A Core Audio call never returned.
+        case audioServiceUnresponsive
+        case other(String)
+
+        var reason: String {
+            switch self {
+            case .cancelled: "starting"
+            case .deviceNotPlaying: "deviceNotPlaying"
+            case .audioServiceUnresponsive: "audioServiceUnresponsive"
+            case .other(let s): "failed: \(s)"
+            }
+        }
+        var text: String {
+            switch self {
+            case .cancelled: "cancelled"
+            case .deviceNotPlaying: "the output isn't playing audio"
+            case .audioServiceUnresponsive: "the audio service isn't responding"
+            case .other(let s): s
+            }
+        }
+        /// These leave nothing muted, so checking again is free and can go on until the device recovers.
+        var isSilentToProbe: Bool { self == .deviceNotPlaying || self == .audioServiceUnresponsive }
+    }
+
+    /// After a failed start: try again later. A device that merely isn't playing is re-checked silently, forever
+    /// (nothing is muted by the check); other failures retry a few times with a growing delay.
+    private func scheduleRetry(silent: Bool = false) {
+        retryTask?.cancel()
+        guard app.settings.volumeEnabled else { return }
+        let delay: Double
+        if silent { delay = VolumeMath.probeDelay(afterChecks: failures) }
+        else if let d = VolumeMath.retryDelay(afterFailures: failures) { delay = d }
+        else { return }
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
+    }
+
+    /// Tear the engine down and start it again right now, whatever it was doing and however many times it has
+    /// failed. What `volume restart` — and `volume on` — do.
+    func forceRestart() async {
+        failures = 0
+        retryTask?.cancel()
+        await stopEngine()
+        await refresh()
     }
 
     /// Settle on `mode`, stopping the engine unless the mode is software.
@@ -157,29 +262,67 @@ final class VolumeController {
         await refresh()
     }
 
-    private func startEngine(on output: AudioOutputDevice) async -> String? {
-        let engine = engine, gain = currentGain
-        return await withCheckedContinuation { continuation in
-            engineQueue.async {
-                do { try engine.start(outputUID: output.uid, gain: gain); continuation.resume(returning: nil) }
-                catch { continuation.resume(returning: String(describing: error)) }
+    /// Resumes a continuation exactly once, from whichever thread gets there first.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fired = false
+        func run(_ body: () -> Void) { lock.lock(); let first = !fired; fired = true; lock.unlock(); if first { body() } }
+    }
+
+    /// Start the engine on its queue, but never wait for it forever: if a Core Audio call doesn't return within
+    /// `startTimeout` the audio service is wedged — report that and queue nothing further behind it.
+    private func startEngine(on output: AudioOutputDevice) async -> StartFailure? {
+        guard !audioServiceWedged else { return .audioServiceUnresponsive }
+        let engine = engine, gain = currentGain, once = Once()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<StartFailure?, Never>) in
+            engineQueue.async { [weak self] in
+                let result: StartFailure?
+                do { try engine.start(outputUID: output.uid, outputID: output.id, gain: gain); result = nil }
+                catch let e as SoftwareVolumeEngine.Failure {
+                    switch e {
+                    case .cancelled: result = .cancelled
+                    case .deviceNotPlaying: result = .deviceNotPlaying
+                    default: result = .other(e.description)
+                    }
+                } catch { result = .other(String(describing: error)) }
+                once.run { continuation.resume(returning: result) }
+                // If we got here late, the queue was stuck and is free again: let it work, and look again.
+                Task { @MainActor in
+                    guard let self, self.audioServiceWedged else { return }
+                    self.audioServiceWedged = false
+                    self.scheduleRefresh(after: .seconds(1))
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.startTimeout) { [weak self] in
+                once.run {
+                    MainActor.assumeIsolated { self?.audioServiceWedged = true }
+                    continuation.resume(returning: .audioServiceUnresponsive)
+                }
             }
         }
     }
+    private static let startTimeout: Double = 12
 
+    /// Stop the engine on its queue, bounded: behind a stuck start the stop would never run, and must not hang
+    /// whoever asked.
     private func stopEngine() async {
-        let engine = engine
+        guard !audioServiceWedged else { return }
+        let engine = engine, once = Once()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            engineQueue.async { engine.stop(); continuation.resume() }
+            engineQueue.async { engine.stop(); once.run { continuation.resume() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { once.run { continuation.resume() } }
         }
     }
 
     private func suspendForSleep() {
-        // Drop the tap before the Mac sleeps so nothing is left muted across the sleep.
-        guard engine.isRunning else { return }
-        engine.stop()
+        // Drop the tap before the Mac sleeps so nothing is left muted across the sleep. Through the engine's own
+        // queue, so it can't tear down a start that is half done on another thread.
+        retryTask?.cancel()
+        debounce?.cancel()
+        guard mode == .software || isStarting || engine.isRunning else { return }
         mode = .off
         reason = "sleeping"
+        Task { await stopEngine() }
     }
 
     /// A sample-rate change on the output invalidates the tap's format: rebuild. Follows the default device.
@@ -192,18 +335,23 @@ final class VolumeController {
         guard let id else { return }
         var address = AudioOutput.address(kAudioDevicePropertyNominalSampleRate)
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            Task { @MainActor in self?.restartEngineForFormatChange() }
+            Task { @MainActor in self?.sampleRateMaybeChanged() }
         }
         if AudioObjectAddPropertyListenerBlock(id, &address, DispatchQueue.main, block) == noErr {
             rateListener = (id, address, block)
         }
     }
 
-    private func restartEngineForFormatChange() {
-        guard mode == .software else { return }
-        Task {
-            await stopEngine()
-            scheduleRefresh(after: .milliseconds(200))
+    /// The audio server announces the rate property whenever it is touched — including when our own aggregate device
+    /// starts — so restarting on every announcement made the engine restart itself forever. Rebuild only when the
+    /// output's rate really differs from the one the engine was built at.
+    private func sampleRateMaybeChanged() {
+        guard mode == .software, let id = device?.id else { return }
+        Task { [weak self] in
+            let now = await Task.detached { AudioOutput.nominalSampleRate(of: id) }.value
+            guard let self, self.mode == .software, now > 0, abs(now - self.engine.sampleRate) > 1 else { return }
+            AppLog.shared.event("Volume: the output's sample rate changed to \(Int(now)) Hz — rebuilding")
+            await self.forceRestart()
         }
     }
 
@@ -224,8 +372,7 @@ final class VolumeController {
                 if stalls >= 2 || !self.engine.isRunning {
                     stalls = 0
                     AppLog.shared.event("Volume: the audio engine stalled — restarting it")
-                    await self.stopEngine()
-                    await self.refresh()
+                    await self.forceRestart()
                 }
             }
         }
@@ -252,33 +399,43 @@ final class VolumeController {
         return VolumeSnapshot(
             active: mode != .off, mode: mode, enabled: app.settings.volumeEnabled,
             percent: l.percent, muted: l.muted, device: device?.name,
-            reason: mode == .off ? reason : nil,
+            reason: mode == .off ? (isStarting ? "starting" : reason) : nil,
             permission: AudioCapture.status()?.rawValue)
     }
 
     // MARK: - Commands (each returns the state AFTER the action)
 
-    func status() async -> VolumeSnapshot { await refresh(); return snapshot() }
+    /// Bring the state up to date for a command — unless an engine start is already under way, which can take
+    /// seconds: the command then answers at once with `reason: "starting"`.
+    private func refreshForCommand() async {
+        guard !isStarting else { return }
+        await bounded(3) { await self.refresh() }
+    }
+
+    func status() async -> VolumeSnapshot { await refreshForCommand(); return snapshot() }
+
+    /// `volume restart`: rebuild the engine now, ignoring any back-off.
+    func restart() async -> VolumeSnapshot { await bounded(12) { await self.forceRestart() }; return snapshot() }
 
     func set(percent: Int) async -> VolumeSnapshot {
-        await refresh()
-        await enableOnCommand()
+        await refreshForCommand()
+        await bounded(8) { await self.enableOnCommand() }
         write(percent: VolumeMath.clamp(percent), muted: percent > 0 ? false : nil)
         return snapshot()
     }
 
     /// One 1/16 step up or down. Up also unmutes (as the keyboard key does); down leaves mute alone.
     func step(up: Bool) async -> VolumeSnapshot {
-        await refresh()
-        await enableOnCommand()
+        await refreshForCommand()
+        await bounded(8) { await self.enableOnCommand() }
         let now = level().percent
         write(percent: up ? VolumeMath.up(now) : VolumeMath.down(now), muted: up ? false : nil)
         return snapshot()
     }
 
     func setMuted(_ muted: Bool) async -> VolumeSnapshot {
-        await refresh()
-        await enableOnCommand()
+        await refreshForCommand()
+        await bounded(8) { await self.enableOnCommand() }
         write(percent: nil, muted: muted)
         return snapshot()
     }
@@ -288,7 +445,8 @@ final class VolumeController {
         app.settings.volumeEnabled = enabled
         app.persistSettings()
         if enabled, AudioCapture.status() == .undetermined { requestPermission() }
-        await refresh()
+        // Turning it on is also the way to ask a failed engine to try again, now.
+        await bounded(12) { enabled ? await self.forceRestart() : await self.refresh() }
         return snapshot()
     }
 

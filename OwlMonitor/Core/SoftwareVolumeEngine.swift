@@ -14,7 +14,7 @@ import AudioToolbox
 /// never concurrently with each other. `setGain` is wait-free and can be called from anywhere.
 final class SoftwareVolumeEngine: @unchecked Sendable {
     enum Failure: Error, CustomStringConvertible {
-        case tap(OSStatus), aggregate(OSStatus), ioProc(OSStatus), start(OSStatus), noHeartbeat, allocation
+        case tap(OSStatus), aggregate(OSStatus), ioProc(OSStatus), start(OSStatus), noHeartbeat, deviceNotPlaying, allocation, cancelled
 
         var description: String {
             switch self {
@@ -23,7 +23,9 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
             case .ioProc(let s): "couldn't create the I/O callback (\(s))"
             case .start(let s): "couldn't start the device (\(s))"
             case .noHeartbeat: "the device started but never delivered audio"
+            case .deviceNotPlaying: "the output isn't playing audio — unplug and replug it (HDMI), or restart the audio service"
             case .allocation: "out of memory"
+            case .cancelled: "cancelled"
             }
         }
     }
@@ -34,8 +36,13 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
     private var procID: AudioDeviceIOProcID?
     private var vol: OpaquePointer?   // dm_vol *
     private(set) var outputUID: String?
+    /// The sample rate the running engine was built at (0 when stopped).
+    private(set) var sampleRate: Double = 0
+    /// Bumped by every `stop()`. A `start` that finds it changed when it finishes was cancelled in the middle
+    /// (the Mac going to sleep, the user turning it off): it tears itself down instead of leaving a tap alive.
+    private var generation = 0
 
-    var isRunning: Bool { lock.withLock { vol != nil && procID != nil } }
+    var isRunning: Bool { lock.withLock { vol != nil && procID != nil && outputUID != nil } }
 
     /// Render calls so far — proves the I/O callback is alive.
     var heartbeat: UInt32 { lock.withLock { vol.map { dm_vol_callbacks($0) } ?? 0 } }
@@ -48,18 +55,24 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
 
     /// Start processing the system audio onto the output device `outputUID`, fading up to `gain`.
     /// Throws, leaving nothing behind, if any step fails or no audio ever arrives.
-    func start(outputUID: String, gain: Float) throws {
+    func start(outputUID: String, outputID: AudioObjectID, gain: Float) throws {
         stop()
+        let mine = lock.withLock { generation }
+        // First, before any tap exists (a tap mutes the original output): is the device even consuming audio?
+        // A wedged sink would leave the Mac silent with nothing playing; this way nothing is touched.
+        guard AudioOutput.deviceIsPlaying(outputID, timeout: 2.5) else { throw Failure.deviceNotPlaying }
+        guard lock.withLock({ generation }) == mine else { throw Failure.cancelled }
         do {
-            try build(outputUID: outputUID, gain: gain)
+            try build(outputUID: outputUID, gain: gain, generation: mine)
+            guard lock.withLock({ generation }) == mine else { throw Failure.cancelled }
         } catch {
             stop()
             throw error
         }
-        self.outputUID = outputUID
+        lock.withLock { self.outputUID = outputUID }
     }
 
-    private func build(outputUID: String, gain: Float) throws {
+    private func build(outputUID: String, gain: Float, generation mine: Int) throws {
         // The tap hears every process except this one: our own output to the device must not be captured
         // again, or it would loop.
         var excluded: [AudioObjectID] = []
@@ -96,7 +109,7 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
         _ = AudioObjectGetPropertyData(aggregate, &rateAddress, 0, nil, &size, &rate)
 
         guard let processor = dm_vol_create(gain, rate) else { throw Failure.allocation }
-        lock.withLock { vol = processor }
+        lock.withLock { vol = processor; sampleRate = rate }
 
         // The I/O callback does nothing but hand the buffers to the C processor — nothing allocated, no locks —
         // so it can run where Core Audio wants it: on its real-time I/O thread (no dispatch queue). A normal
@@ -113,9 +126,12 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
         guard status == noErr else { throw Failure.start(status) }
 
         // Don't call it running until audio actually flows: a device that starts but never calls back would
-        // leave the original output muted and nothing playing.
-        let deadline = Date().addingTimeInterval(2)
+        // leave the original output muted and nothing playing. An HDMI sink that has just been selected, on a
+        // busy Mac, can take a few seconds to wake, so the wait is generous — but it ends the moment a callback
+        // arrives, and gives up if the start was cancelled meanwhile.
+        let deadline = Date().addingTimeInterval(5)
         while heartbeat == 0 {
+            guard lock.withLock({ generation }) == mine else { throw Failure.cancelled }
             guard Date() < deadline else { throw Failure.noHeartbeat }
             Thread.sleep(forTimeInterval: 0.02)
         }
@@ -125,9 +141,11 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
     /// callback, destroy the aggregate, destroy the tap (which un-mutes the original output), free the processor.
     func stop() {
         lock.lock()
+        generation += 1
         let (agg, tap, proc, processor) = (aggregateID, tapID, procID, vol)
         procID = nil; aggregateID = AudioObjectID(kAudioObjectUnknown); tapID = AudioObjectID(kAudioObjectUnknown); vol = nil
         outputUID = nil
+        sampleRate = 0
         lock.unlock()
 
         if let proc, agg != kAudioObjectUnknown {

@@ -229,6 +229,7 @@ final class IPCServer {
             case "down": snapshot = await volume.step(up: false)
             case "mute": snapshot = await volume.setMuted(true)
             case "unmute": snapshot = await volume.setMuted(false)
+            case "restart": snapshot = await volume.restart()
             case "on": snapshot = await volume.setEnabled(true)
             case "off": snapshot = await volume.setEnabled(false)
             case "set":
@@ -239,7 +240,7 @@ final class IPCServer {
                 snapshot = await volume.set(percent: percent)
             default:
                 IPCIO.write(client, IPCMessage(type: "error",
-                    message: "unknown volume command (use status, up, down, set <0-100>, mute, unmute, on, off)"))
+                    message: "unknown volume command (use status, up, down, set <0-100>, mute, unmute, on, off, restart)"))
                 return
             }
             IPCIO.write(client, IPCMessage(type: "ok", message: req.json == true ? snapshot.json : snapshot.text))

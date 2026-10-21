@@ -139,6 +139,17 @@ with the decisions of PRs #3–#5.
 - **2026-10-15 — eqMac was inspected before building this.** It installs an Audio Server plug-in (a virtual device with its own volume and
   mute controls, root required), so the system's keys and overlay work natively and the app only forwards the level to the real output.
   That needs a driver install; a tap does not, at the price of the keys not reaching an output that has no volume control.
+- **2026-10-21 — A start is retried with a growing delay, never in a tight loop.** Each attempt builds a tap that mutes the original output;
+  retrying instantly after a failure (and reacting to every device-list change, including the ones creating our own aggregate causes) once
+  churned the audio server until the sound was unusable. Failures retry after 2, 4, 8, 15, 30, 30 s and then wait for the audio setup to change
+  (signature of output UIDs + default, not the raw device list) or for `volume on` / `volume restart`.
+- **2026-10-21 — The device is probed before anything is tapped.** `AudioOutput.deviceIsPlaying` opens a plain I/O callback on the real
+  output and waits for it to fire. A wedged sink (an HDMI monitor after rapid switching) never calls back; the start then fails as
+  `deviceNotPlaying` with nothing muted, and since that check is free it is repeated every 3, 6, 12, then 30 s for as long as it takes, so the
+  volume engages on its own when the output plays again. A Core Audio call that never returns is reported as `audioServiceUnresponsive` after
+  12 s and no further work is queued behind it.
+- **2026-10-21 — Volume commands never wait on a start.** They answer within a few seconds (`reason: "starting"` while one is under way),
+  because a `volume status` that hung for 40 s made the clients that poll it hang too.
 
 ## Icons
 

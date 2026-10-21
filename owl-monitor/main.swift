@@ -34,6 +34,7 @@ USAGE:
   owl-monitor volume up|down        One step (1/16, like the keyboard keys); `up` also unmutes
   owl-monitor volume set <0-100>    Set the level
   owl-monitor volume mute|unmute
+  owl-monitor volume restart        Rebuild the software volume now (recovers it if it got stuck, no app restart)
   owl-monitor volume on|off         Turn the SOFTWARE volume on/off (for outputs with no volume of their own,
                                     e.g. an HDMI monitor). On needs the System Audio Recording permission.
   owl-monitor version               Print the version (aliases: -v, --version)
@@ -315,7 +316,7 @@ case "volume":
     let sub = a.positionals.first ?? "status"
     var percent: Int?
     switch sub {
-    case "status", "up", "down", "mute", "unmute", "on", "off":
+    case "status", "up", "down", "mute", "unmute", "on", "off", "restart":
         if a.positionals.count > 1 { die("too many arguments: \(a.positionals.dropFirst().joined(separator: " "))") }
     case "set":
         guard a.positionals.count == 2, let p = Int(a.positionals[1]), (0...100).contains(p) else {
@@ -323,7 +324,7 @@ case "volume":
         }
         percent = p
     default:
-        die("unknown volume command '\(sub)' (use status, up, down, set <0-100>, mute, unmute, on, off)")
+        die("unknown volume command '\(sub)' (use status, up, down, set <0-100>, mute, unmute, on, off, restart)")
     }
     runAndReport(IPCRequest(cmd: "volume", path: nil, name: nil, gb: nil, all: nil,
                             sub: sub, json: a.flags.contains("--json") ? true : nil, value: percent))
