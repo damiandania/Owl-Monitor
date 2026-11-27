@@ -86,6 +86,14 @@ with the decisions of PRs #3–#5.
   `claude: command not found` or exit 127 — never another program's.
 - **2026-10-13 — Saved Claude model ids migrate to the same tier** (`AppSettings.currentModel`), so a retired
   id can't leave the picker blank or make every call fail.
+- **2026-11-27 — With an external display, the notch bar becomes one menu-bar item.** The notch bar
+  sat over the built-in notch. The item has no background of its own. Logos and quota are drawn black or
+  white from the button's `effectiveAppearance`, like the system's icons, and only the status rings and
+  warnings are in colour. That is why it isn't a template image: a template loses every colour. A
+  hand-drawn copy of macOS 27's privacy pill was tried and dropped, since no public API draws that pill.
+  Its panel opens through
+  `NSStatusItemExpandedInterfaceDelegate` (macOS 27) rather than target/action, so the menu bar tracks it like
+  its own panels; macOS 26 keeps target/action. Details and measurements: `docs/MENU-BAR.md`.
 
 ## CLI for other programs
 

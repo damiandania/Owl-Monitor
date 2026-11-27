@@ -154,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let claudeQuota = ClaudeQuotaMonitor()
     private let gptQuota = CodexQuotaMonitor()
     private var quotaHUD: QuotaHUDController?
+    private var menuBarItem: MenuBarStatusController?
 
     /// Called once from the main window's `onAppear` with the app's shared state — the HUD needs it to
     /// build the controls menu. Guarded so a window reopen doesn't spawn a second HUD.
@@ -163,6 +164,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.codexQuota = gptQuota
         // One continuous notch bar: project-status icons (left) + notch + quota readout (right).
         quotaHUD = QuotaHUDController(claudeQuota: claudeQuota, gptQuota: gptQuota, appState: appState)
+        // With an external display the notch bar would sit over the built-in notch, so the same info
+        // moves to one grouped menu-bar item; the notch bar returns when the notched screen is alone.
+        menuBarItem = MenuBarStatusController(claudeQuota: claudeQuota, gptQuota: gptQuota, appState: appState)
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.applyDisplayMode() } }
+        applyDisplayMode()
+    }
+
+    private func applyDisplayMode() {
+        let external = NSScreen.screens.contains { !$0.hasNotch }
+        quotaHUD?.setActive(!external)
+        menuBarItem?.setActive(external)
     }
 }
 

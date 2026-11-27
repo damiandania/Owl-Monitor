@@ -22,7 +22,7 @@ enum QuotaSource { case claude, gpt }
 
 /// The current ChatGPT menu-bar glyph, supplied by the installed ChatGPT app. GPT quota probing
 /// already depends on this app's bundled Codex CLI, so this keeps the HUD aligned with its live icon.
-private enum ChatGPTBrand {
+enum ChatGPTBrand {
     static let menuBarGlyph = NSImage(contentsOfFile: "/Applications/ChatGPT.app/Contents/Resources/chatgptTemplate.png")
         ?? NSImage(systemSymbolName: "sparkles", accessibilityDescription: "ChatGPT")!
 }
@@ -38,6 +38,11 @@ struct QuotaHUDView: View {
     var barHeight: CGFloat
     var onContentChange: () -> Void
     var onToggle: () -> Void
+    /// Colour of the non-brand text and glyphs. White on the notch's black bar; `.primary` in the
+    /// menu-bar item, which sits on a light or dark bar.
+    var labelColor: Color = .white
+    /// Hugs its content instead of filling the notch's quota stage (the menu-bar item sizes itself).
+    var compact = false
 
     var body: some View {
         HStack(spacing: 7) {
@@ -59,7 +64,7 @@ struct QuotaHUDView: View {
                     .frame(width: 13, height: 13)
                 if gptQuota.status == .ok {
                     if let window = gptQuota.primary ?? gptQuota.secondary { gptMetric(window) }
-                    if !gptQuota.hasData { Text("—").foregroundStyle(.white.opacity(0.6)) }
+                    if !gptQuota.hasData { Text("—").foregroundStyle(labelColor.opacity(0.6)) }
                 } else {
                     statusBadge(gptQuota.status, cli: "Codex", reauth: "run `codex login` in a terminal")
                 }
@@ -67,8 +72,8 @@ struct QuotaHUDView: View {
         }
         .font(.system(size: 12, weight: .semibold)).monospacedDigit()
         .imageScale(.medium)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: barHeight)
+        .padding(.horizontal, compact ? 0 : 10)
+        .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? nil : barHeight)
         .contentShape(Rectangle())
         .onTapGesture { onToggle() }
         .onChange(of: claudeQuota.fiveHour == nil) { _, _ in onContentChange() }
@@ -89,7 +94,7 @@ struct QuotaHUDView: View {
             EmptyView()
         case .notInstalled:
             Image(systemName: "questionmark.circle")
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(labelColor.opacity(0.6))
                 .help("\(cli) CLI not found — install the Codex desktop app to show usage")
         case .signedOut:
             Image(systemName: "person.crop.circle.badge.exclamationmark")
@@ -112,7 +117,7 @@ struct QuotaHUDView: View {
 
     private func gptMetric(_ window: CodexQuotaMonitor.Window) -> some View {
         Text("\(remainingPercent(window.usedPercent))%")
-        .foregroundStyle(gptQuota.isStale ? .white.opacity(0.5) : .white)
+        .foregroundStyle(gptQuota.isStale ? labelColor.opacity(0.5) : labelColor)
         .help(gptQuota.isStale
               ? "GPT quota — no recent update; make sure Codex is installed and signed in"
               : "GPT quota remaining")
@@ -124,7 +129,7 @@ struct QuotaHUDView: View {
 
 }
 
-private enum NotchStatus: Equatable {
+enum NotchStatus: Equatable {
     case online, serving, launching, building, stopped, warning
 
     var color: Color {
@@ -152,7 +157,7 @@ private enum NotchStatus: Equatable {
     }
 }
 
-private struct NotchStatusItem: Identifiable {
+struct NotchStatusItem: Identifiable {
     let project: Project
     let status: NotchStatus
     let detail: String
@@ -165,12 +170,12 @@ private struct NotchStatusItem: Identifiable {
 /// launching (orange) > warning > stopped (red).
 /// A project remains green when any
 /// one of its managed processes is alive, even if a separate preview/build was stopped earlier.
-private struct NotchStatusStrip: View {
+struct NotchStatusStrip: View {
     let appState: AppState
     let barHeight: CGFloat
     let onZoneHover: (Bool) -> Void
 
-    private static let maximumVisibleProjects = 8
+    static let maximumVisibleProjects = 8
     private static let minimumWidth: CGFloat = 130
     private static let iconSlotWidth: CGFloat = 20
 
@@ -272,7 +277,7 @@ private struct NotchStatusStrip: View {
     }
 }
 
-private struct NotchProjectStatusIcon: View {
+struct NotchProjectStatusIcon: View {
     let item: NotchStatusItem
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPulsing = false
@@ -414,7 +419,21 @@ final class QuotaHUDController {
         appState.showQuota(quotaSource == .claude ? .gpt : .claude)   // redraws via quotaSourceDidChange
     }
 
+    /// Shown only while the notched built-in display is the sole screen. With an external display
+    /// the menu-bar item (`MenuBarStatusController`) takes over, so nothing sits over the notch.
+    func setActive(_ active: Bool) {
+        guard active != panel.isVisible else { return }
+        if active {
+            reposition()
+            panel.orderFrontRegardless()
+        } else {
+            popover.performClose(nil)
+            panel.orderOut(nil)
+        }
+    }
+
     private func updateStatusStrip() {
+        guard panel.isVisible else { return }
         if !didInstallStatusStrip {
             statusHosting.rootView = NotchStatusStrip(appState: appState, barHeight: barHeight,
                                                        onZoneHover: { [weak self] in self?.zoneHover($0) })
