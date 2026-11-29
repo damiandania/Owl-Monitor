@@ -138,6 +138,10 @@ chk(VolumeSnapshot(active: false, mode: .off, enabled: false, percent: 0, muted:
 chk(soft.text == "Volume 56% — software, MAG274Q QD E2", "volume text: active", soft.text)
 chk(hw.text == "Volume muted (31%) — hardware, G432 Gaming Headset", "volume text: muted", hw.text)
 chk(idle.text.contains("owl-monitor volume on"), "volume text: says how to turn it on", idle.text)
+let softIdle = VolumeSnapshot(active: true, mode: .software, enabled: true, percent: 56, muted: false, device: "MAG274Q QD E2", reason: nil, permission: "granted", engine: "idle")
+chk(softIdle.json.contains("\"engine\" : \"idle\"") && softIdle.text.contains("engine idle"),
+    "volume JSON/text report a paused engine as idle")
+chk(hw.json.contains("\"engine\" : null"), "volume JSON: engine is null outside software mode")
 let denied = VolumeSnapshot(active: false, mode: .off, enabled: true, percent: 50, muted: false, device: nil, reason: "permissionDenied", permission: "denied")
 chk(denied.text.contains("System Audio Recording"), "volume text: says where to allow it", denied.text)
 

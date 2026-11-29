@@ -38,7 +38,8 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
     process of the tree (a bundler ↔ its worker) nor `excludePeer` (Owl Monitor's own health probe).
   - **`volume.c`** — the real-time half of the software volume: `dm_vol_render` multiplies the tap's audio by a gain that ramps
     (~20 ms, so no clicks), maps channels by index and silences the rest; atomics only, no allocation or locks, so it can run on
-    Core Audio's real-time I/O thread. Starts from silence and fades up to the target.
+    Core Audio's real-time I/O thread. Starts from silence and fades up to the target. It reports a heartbeat (callbacks) and the
+    output and input peaks; the input peak, taken before the gain, tells "the tap hears nothing" from "volume at zero".
   - `dm_memory_pressure_level()` — the kernel's `kern.memorystatus_vm_pressure_level` (1 normal ·
     2 warning · 4 critical), the signal behind Activity Monitor's memory graph.
 
@@ -49,14 +50,22 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
 - **`HeapScaling`** — pure heap-autoscale policy: the **4 → 6 → 8 → …** ladder (clamped to RAM) + OOM
   detection, shared by the dev server and the build. See **`docs/HEAP-AND-BUILD.md`** for the whole
   heap/build story.
-- **`VolumeController`** (+ `SoftwareVolumeEngine`, `AudioOutput`, `AudioCapturePermission`, `VolumeMath`, `VolumeSnapshot`) — the volume
+- **`VolumeController`** (+ `SoftwareVolumeEngine`, `AudioOutput`, `AudioActivity`, `VolumeEngineGuard`, `SystemPower`,
+  `AudioCapturePermission`, `VolumeMath`, `VolumeSnapshot`) — the volume
   control. It watches the DEFAULT output and decides who owns its volume: a device with a settable hardware volume → the commands drive
   the real one (`AudioOutput`); one without → the software volume, only if the user enabled it AND `AudioCapture.status()` is
-  `granted`. The engine (`SoftwareVolumeEngine`) builds a global process tap (own process excluded, `mutedWhenTapped`), a private
+  `granted`. The engine (`SoftwareVolumeEngine`) builds a global process tap (own process excluded, `.muted`), a private
   aggregate device (tap in, real device out) and a callback into `volume.c`; it counts as running only once the callback has been
   heard, and any failure destroys everything in the order that gives the audio back. The controller rebuilds on a default-output,
-  device-list or sample-rate change and after wake, and a watchdog restarts a stalled callback. `VolumeMath` (curve, 1/16 steps) and
-  `VolumeSnapshot` (the JSON contract) are pure. `NativeVolumeHUD` draws the system's own volume overlay through the private
+  device-list or sample-rate change and after wake. While nothing else plays to the output (`AudioActivity`: process objects'
+  `IsRunningOutput` + `Devices`, with a listener for instant resume) the engine **pauses** its I/O, so coreaudiod stops holding
+  sleep assertions for it; the muted tap stays, so a new sound can't blast out before `resume`. A 2 s watchdog and a 1 min sleep
+  watchdog (`IOPMCopyAssertionsByProcess`, `AssertionOnBehalfOfPID`) act on `VolumeEngineGuard`'s pure decisions: pause, resume,
+  rebuild (device re-created, stalled callback, device not running, silent tap; at most 3 in 5 min, then stop). For an HDMI /
+  DisplayPort output no I/O is opened while its display sleeps or before its link has settled (display awake 6 s, device 5 s), and
+  `SystemPowerObserver` (`IORegisterForSystemPower`) stops the engine before a system sleep is allowed. These guard the Mac's
+  display-audio driver, which wedged until a reboot when I/O stayed open across a link reset. Logs go to the `app.owlmonitor.volume`
+  subsystem. `VolumeMath` (curve, 1/16 steps), `VolumeEngineGuard` and `VolumeSnapshot` (the JSON contract) are pure. `NativeVolumeHUD` draws the system's own volume overlay through the private
   `OSDManager` (OSD.framework) after each change; it is cosmetic and returns false if the symbol ever disappears.
 - **`MemoryGuard`** — pure, headless-tested memory policy: the shared-RAM heap budget
   (`budgetedHeapGB`), idle detection (`isIdle`), recognising the server's access-log echo of Owl
@@ -163,9 +172,14 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
 - **`ActivityView`** — the meters and the process list. The list is open by default, its height is
   set by dragging the handle under it (120–640 pt, `@AppStorage`, double-click resets), and its rows
   are `Equatable` on what they draw so a sampler tick re-renders only the rows that changed.
-- **`QuotaHUD`** — the notch bar. On a display without a notch it is centered at the top (the
-  top-right corner is where the system's status items live). Its menu is built when it opens and
-  dropped when it closes: a hosting controller keeps its SwiftUI graph live even while closed.
+- **`QuotaHUD`** — the notch bar, shown only while the notched built-in display is the sole screen. Its menu is built
+  when it opens and dropped when it closes: a hosting controller keeps its SwiftUI graph live even while closed.
+- **`MenuBarStatusItem`** — with any non-notched screen (an external monitor), the notch bar's content moves to one
+  `NSStatusItem` (`AppDelegate.applyDisplayMode`, re-run on screen changes). The item is an `ImageRenderer` image: project
+  rings in their state colour, logos and quota in black or white from the button's `effectiveAppearance`. A template image
+  would lose every colour. Favicons are reduced to one-colour masks. A click opens `MenuBarDropdown`, a borderless Liquid
+  Glass panel, through macOS 27's `NSStatusItemExpandedInterfaceDelegate` (target/action on macOS 26). Its content is
+  `MenuBarView`, which the notch's popover also uses. Details and the measurements behind it: `docs/MENU-BAR.md`.
 - **`OwlMonitorApp`** — also the **Server** menu (`ServerCommands`): start/restart ⌘R, stop ⌘.,
   stop other servers ⌥⌘., build ⌘B, preview ⇧⌘P, open in browser ⌘O, copy URL ⇧⌘C, open in editor
   ⇧⌘E, clear log ⌘K, ⌘1–9 jump to a project. Double-click a sidebar project to start/stop its server;

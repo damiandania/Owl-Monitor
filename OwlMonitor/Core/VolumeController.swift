@@ -14,6 +14,11 @@ import AppKit
 /// It never touches the audio unless it is sure it can give it back: the engine starts only with the
 /// permission granted, proves audio is flowing before it counts as running, and every failure tears it all
 /// down. It follows the default output, the device list, the sample rate, sleep and wake.
+///
+/// While nothing else is playing it PAUSES the engine's I/O (the tap stays, muting), because a running engine
+/// makes the audio server keep the Mac — and an HDMI display — awake indefinitely; the first sound resumes it.
+/// Two watchdogs (`VolumeEngineGuard`) rebuild an engine that stopped delivering audio and pause one the audio
+/// server is keeping the Mac awake for. Everything is logged under the `app.owlmonitor.volume` subsystem.
 @MainActor
 @Observable
 final class VolumeController {
@@ -58,6 +63,27 @@ final class VolumeController {
     @ObservationIgnored private var audioServiceWedged = false
     @ObservationIgnored private var started = false
 
+    // Engine guard (see VolumeEngineGuard).
+    @ObservationIgnored private var activity: AudioActivityListener?
+    @ObservationIgnored private var sleepWatch: Task<Void, Never>?
+    @ObservationIgnored private var lastOthersPlaying = Date()
+    @ObservationIgnored private var lastBeat: UInt32 = 0
+    @ObservationIgnored private var stalledTicks = 0
+    @ObservationIgnored private var tapSilentSince: Date?
+    @ObservationIgnored private var silentTapRebuildDone = false
+    @ObservationIgnored private var guardRebuilds: [Date] = []
+    @ObservationIgnored private var displayAsleep = false
+    @ObservationIgnored private var screenLocked = false
+    /// When the display last woke (app launch counts): an HDMI link needs a few seconds after it.
+    @ObservationIgnored private var displayAwakeSince = Date()
+    /// When each output device object was first seen — a replug or link retrain re-creates it with a new id.
+    @ObservationIgnored private var deviceFirstSeen: [AudioObjectID: Date] = [:]
+    /// The transport of the device the engine was built on ("hdmi", "bltn", …).
+    @ObservationIgnored private var engineTransport = ""
+    @ObservationIgnored private var power: SystemPowerObserver?
+    @ObservationIgnored private var ticking = false
+    @ObservationIgnored private var tickPending = false
+
     init(app: AppState) { self.app = app }
 
     // MARK: - Lifecycle
@@ -68,8 +94,9 @@ final class VolumeController {
         started = true
         for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
             var address = AudioOutput.address(selector)
+            let isDefault = selector == kAudioHardwarePropertyDefaultOutputDevice
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                Task { @MainActor in self?.audioSetupChanged() }
+                Task { @MainActor in isDefault ? self?.defaultOutputChanged() : self?.audioSetupChanged() }
             }
             let object = AudioObjectID(kAudioObjectSystemObject)
             if AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block) == noErr {
@@ -81,10 +108,14 @@ final class VolumeController {
             Task { @MainActor in self?.suspendForSleep() }
         }))
         observers.append((workspace, workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            // Give the audio hardware a moment to come back before rebuilding the tap.
+            // Rebuild only once the display link has settled (performRefresh waits for it): opening HDMI audio
+            // 2 s after a wake from hibernation is what wedged the display-audio driver until a reboot.
             Task { @MainActor in
-                self?.failures = 0
-                self?.scheduleRefresh(after: .seconds(2))
+                guard let self else { return }
+                self.failures = 0
+                // Read the display's real state: a missed screensDidWake must not leave the volume waiting forever.
+                self.syncDisplayState()
+                self.scheduleRefresh(after: .seconds(VolumeEngineGuard.displaySettle + 2))
             }
         }))
         // The permission can be flipped in System Settings; pick it up when the user comes back.
@@ -92,13 +123,39 @@ final class VolumeController {
         observers.append((center, center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.scheduleRefresh() }
         }))
+        // Display asleep: the link to an HDMI monitor goes down, so the engine's I/O pauses whatever is playing
+        // (the sleeping monitor can't play it anyway) and resumes only once the woken link has settled.
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.screensChanged(asleep: asleep) }
+            }))
+        }
+        // Screen locked: pause at once if nothing plays (no 30 s grace). Not when music plays — locking must not
+        // stop it, and without the engine it would come out at full volume.
+        let distributed = DistributedNotificationCenter.default()
+        for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            observers.append((distributed, distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.lockChanged(locked: locked) }
+            }))
+        }
+        // System sleep: tear the engine down BEFORE the Mac sleeps (IOKit waits for us; NSWorkspace doesn't).
+        let observer = SystemPowerObserver { [weak self] in self?.prepareForSystemSleep() }
+        observer.start()
+        power = observer
+        syncDisplayState()
+        let listener = AudioActivityListener { [weak self] in self?.activityChanged() }
+        listener.start()
+        activity = listener
         startWatchdog()
+        startSleepWatchdog()
         Task { await refresh() }
     }
 
     /// Release everything (quit): destroying the tap hands the audio straight back to the output.
     func shutdown() {
         watchdog?.cancel()
+        sleepWatch?.cancel()
+        activity?.stop()
         retryTask?.cancel()
         engine.stop()
     }
@@ -115,6 +172,24 @@ final class VolumeController {
             guard let self, signature != self.lastSignature else { return }
             self.lastSignature = signature
             self.failures = 0
+            self.scheduleRefresh(after: .seconds(1))
+        }
+    }
+
+    /// The default output moved (the Stream Dock's `deckctl audio-next`, Control Center, …). An engine wired to
+    /// any other device is stopped at once — its tap would otherwise keep the new output muted until the
+    /// debounced refresh — and the refresh then builds it again if the new output needs it.
+    private func defaultOutputChanged() {
+        Task { [weak self] in
+            let id = await Task.detached { AudioOutput.defaultOutputID() }.value
+            guard let self else { return }
+            if self.engine.isRunning, id != self.engine.outputID {
+                self.note("the default output changed (device \(self.engine.outputID) → \(id.map(String.init) ?? "none")) — stopping the engine before re-evaluating")
+                await self.stopEngine()
+                if self.mode == .software { self.mode = .off; self.reason = "starting"; self.revision += 1 }
+            }
+            self.failures = 0
+            self.lastSignature = ""      // always re-evaluate, even if the device list looks the same
             self.scheduleRefresh(after: .seconds(1))
         }
     }
@@ -169,10 +244,24 @@ final class VolumeController {
         case .granted?: break
         }
 
-        if engine.isRunning, engine.outputUID == output.uid {
+        if engine.isRunning, engine.outputUID == output.uid, engine.outputID == output.id {
             engine.setGain(currentGain)
             await finish(.software, reason: nil)
             return
+        }
+        // An HDMI / DisplayPort output is opened only once its display is awake and its link has settled.
+        switch VolumeEngineGuard.settleRemaining(transport: output.transport, displayAsleep: displayAsleep,
+                                                 displayAwakeFor: Date().timeIntervalSince(displayAwakeSince),
+                                                 deviceSeenFor: seenFor(output.id)) {
+        case nil:
+            await finish(.off, reason: "waitingForDisplay")      // screensChanged(asleep: false) picks it up
+            return
+        case let wait? where wait > 0:
+            await finish(.off, reason: "starting")
+            scheduleRefresh(after: .milliseconds(Int(wait * 1000) + 250))
+            return
+        default:
+            break
         }
         isStarting = true
         let failure = await startEngine(on: output)
@@ -181,14 +270,19 @@ final class VolumeController {
             // A start cancelled in the middle (sleep, turned off) is not a failure worth retrying.
             guard failure != .cancelled else { await finish(.off, reason: "starting"); return }
             failures += 1
-            AppLog.shared.event("Volume: software volume could not start on \(output.name) (attempt \(failures)) — \(failure.text)")
+            note("software volume could not start on \(output.name) (attempt \(failures)) — \(failure.text)")
             await finish(.off, reason: failure.reason)
             scheduleRetry(silent: failure.isSilentToProbe)
             return
         }
         failures = 0
         retryTask?.cancel()
-        AppLog.shared.event("Volume: software volume on \(output.name)")
+        note("software volume on \(output.name) (device \(output.id), \(output.transport))")
+        engineTransport = output.transport
+        lastOthersPlaying = Date()
+        stalledTicks = 0
+        lastBeat = engine.heartbeat
+        tapSilentSince = nil
         await finish(.software, reason: nil)
     }
 
@@ -226,6 +320,12 @@ final class VolumeController {
     private func scheduleRetry(silent: Bool = false) {
         retryTask?.cancel()
         guard app.settings.volumeEnabled else { return }
+        // Each silent check opens I/O on the dead output for up to ~10 s, and the audio server holds a sleep
+        // assertion for us meanwhile. Nobody is listening with the display asleep or locked: wait for it to wake.
+        if silent, displayAsleep {
+            note("output still not playing — checks paused until the display wakes", watchdog: true)
+            return
+        }
         let delay: Double
         if silent { delay = VolumeMath.probeDelay(afterChecks: failures) }
         else if let d = VolumeMath.retryDelay(afterFailures: failures) { delay = d }
@@ -317,6 +417,33 @@ final class VolumeController {
         }
     }
 
+    /// Pause the engine's I/O on its queue, bounded like `stopEngine`.
+    private func pauseEngine() async {
+        guard !audioServiceWedged else { return }
+        let engine = engine, once = Once()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            engineQueue.async { engine.pause(); once.run { continuation.resume() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { once.run { continuation.resume() } }
+        }
+        revision += 1
+    }
+
+    /// Resume a paused engine on its queue. False if it didn't tick in time (the caller rebuilds or stops).
+    private func resumeEngine() async -> Bool {
+        guard !audioServiceWedged else { return false }
+        let engine = engine, gain = currentGain, once = Once()
+        engine.setGain(gain)
+        let ok = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            engineQueue.async {
+                let ok = (try? engine.resume()) != nil
+                once.run { continuation.resume(returning: ok) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { once.run { continuation.resume(returning: false) } }
+        }
+        revision += 1
+        return ok
+    }
+
     private func suspendForSleep() {
         // Drop the tap before the Mac sleeps so nothing is left muted across the sleep. Through the engine's own
         // queue, so it can't tear down a start that is half done on another thread.
@@ -353,32 +480,189 @@ final class VolumeController {
         Task { [weak self] in
             let now = await Task.detached { AudioOutput.nominalSampleRate(of: id) }.value
             guard let self, self.mode == .software, now > 0, abs(now - self.engine.sampleRate) > 1 else { return }
-            AppLog.shared.event("Volume: the output's sample rate changed to \(Int(now)) Hz — rebuilding")
+            self.note("the output's sample rate changed to \(Int(now)) Hz — rebuilding")
             await self.forceRestart()
         }
     }
 
-    /// If the engine is supposed to be running but its I/O callback stopped ticking (a device that went away
-    /// without telling us), rebuild it — never leave the output muted with nothing playing.
+    /// Every 2 s while the software volume is on: pause the engine when nothing plays, resume it when something
+    /// does, and rebuild it when it stopped delivering audio (`VolumeEngineGuard.decide`).
     private func startWatchdog() {
         watchdog?.cancel()
         watchdog = Task { [weak self] in
-            var last: UInt32 = 0
-            var stalls = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                guard let self else { return }
-                guard self.mode == .software else { stalls = 0; continue }
-                let beat = self.engine.heartbeat
-                stalls = (beat == last) ? stalls + 1 : 0
-                last = beat
-                if stalls >= 2 || !self.engine.isRunning {
-                    stalls = 0
-                    AppLog.shared.event("Volume: the audio engine stalled — restarting it")
-                    await self.forceRestart()
-                }
+                try? await Task.sleep(for: .seconds(2))
+                await self?.tick()
             }
         }
+    }
+
+    /// Something started or stopped playing: a paused engine must resume NOW (the tap mutes until it does).
+    private func activityChanged() {
+        guard mode == .software, engine.isRunning, !engine.isIOActive else { return }
+        Task { await tick() }
+    }
+
+    private func screensChanged(asleep: Bool) {
+        displayAsleep = asleep
+        if !asleep { displayAwakeSince = Date() }
+        note("display \(asleep ? "asleep" : "awake")", watchdog: true)
+        if asleep {
+            let probing = ["deviceNotPlaying", "audioServiceUnresponsive"].contains(reason ?? "")
+            if mode == .off, probing { retryTask?.cancel() }   // no checks of a dead output while asleep
+            Task { await tick() }
+            return
+        }
+        failures = 0
+        let settle = Duration.milliseconds(Int(VolumeEngineGuard.displaySettle * 1000) + 500)
+        if mode == .off, ["sleeping", "deviceNotPlaying", "audioServiceUnresponsive", "waitingForDisplay", "starting"].contains(reason ?? "") {
+            scheduleRefresh(after: settle)
+        } else if mode == .software {
+            Task { [weak self] in try? await Task.sleep(for: settle); await self?.tick() }   // resume once settled
+        }
+    }
+
+    /// The main display's actual power state, for when a notification may have been missed (launch, wake).
+    private func syncDisplayState() {
+        let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        if displayAsleep && !asleep { displayAwakeSince = Date() }
+        displayAsleep = asleep
+    }
+
+    private func lockChanged(locked: Bool) {
+        screenLocked = locked
+        note("screen \(locked ? "locked" : "unlocked")", watchdog: true)
+        if locked { Task { await tick() } }
+    }
+
+    /// How long this output device object has existed, as far as we've seen.
+    private func seenFor(_ id: AudioObjectID) -> TimeInterval {
+        let now = Date()
+        if deviceFirstSeen[id] == nil { deviceFirstSeen[id] = now }
+        return now.timeIntervalSince(deviceFirstSeen[id]!)
+    }
+
+    /// Called by IOKit before the system sleeps, which waits for us: stop the engine completely (tap, aggregate,
+    /// I/O) so no audio I/O is open on the output across the sleep, bounded so sleep is never held for long.
+    private func prepareForSystemSleep() {
+        retryTask?.cancel()
+        debounce?.cancel()
+        guard engine.isRunning || isStarting else {
+            note("system going to sleep — no audio engine open", watchdog: true)
+            return
+        }
+        let engine = engine
+        let done = DispatchSemaphore(value: 0)
+        engineQueue.async { engine.stop(); done.signal() }
+        let finished = done.wait(timeout: .now() + 4) == .success
+        note(finished ? "system going to sleep — engine stopped first" : "system going to sleep — the engine stop didn't finish in 4 s", watchdog: true)
+        mode = .off
+        reason = "sleeping"
+        revision += 1
+    }
+
+    private func tick() async {
+        guard mode == .software, engine.isRunning, !isStarting else { return }
+        guard !ticking else { tickPending = true; return }
+        ticking = true
+        defer {
+            ticking = false
+            if tickPending { tickPending = false; Task { await self.tick() } }
+        }
+        let engine = engine
+        let built = engine.outputID
+        let ioActive = engine.isIOActive
+        let (current, othersPlaying, outputRunning) = await Task.detached {
+            (AudioOutput.defaultOutputID(), AudioActivity.othersPlaying(on: built), AudioActivity.isRunningSomewhere(built))
+        }.value
+        guard mode == .software, engine.isRunning, engine.outputID == built else { return }
+
+        let now = Date()
+        let beat = engine.heartbeat
+        stalledTicks = ioActive && beat == lastBeat ? stalledTicks + 1 : 0
+        lastBeat = beat
+        let inputPeak = engine.takeInputPeak()
+        if othersPlaying { lastOthersPlaying = now } else { silentTapRebuildDone = false }
+        tapSilentSince = ioActive && othersPlaying && inputPeak == 0 ? (tapSilentSince ?? now) : nil
+
+        let remaining = VolumeEngineGuard.settleRemaining(
+            transport: engineTransport, displayAsleep: displayAsleep,
+            displayAwakeFor: now.timeIntervalSince(displayAwakeSince), deviceSeenFor: seenFor(built))
+        let action = VolumeEngineGuard.decide(.init(
+            now: now, ioActive: ioActive, othersPlaying: othersPlaying, lastOthersPlaying: lastOthersPlaying,
+            stalledTicks: stalledTicks, defaultOutputID: current, builtOutputID: built, outputRunning: outputRunning,
+            screenLocked: screenLocked, linkUnsettled: (remaining ?? 1) > 0,
+            tapSilentSince: tapSilentSince, silentTapRebuildDone: silentTapRebuildDone))
+        switch action {
+        case .none:
+            break
+        case .pause(let why):
+            note("pausing the engine: \(why)", watchdog: true)
+            await pauseEngine()
+        case .resume(let why):
+            if await resumeEngine() {
+                lastOthersPlaying = Date()
+                note("resumed the engine: \(why)", watchdog: true)
+            } else {
+                await guardRebuild("resume failed — the I/O never ticked")
+            }
+        case .rebuild(let why):
+            if tapSilentSince != nil { silentTapRebuildDone = true }
+            await guardRebuild(why)
+        }
+    }
+
+    /// Rebuild the engine — at most `maxRebuilds` times in `rebuildWindow`; past that it is stopped (the tap goes
+    /// and the original audio plays unmuted) and the normal retry back-off takes over. A rebuild whose start
+    /// fails also ends stopped: `SoftwareVolumeEngine.start` tears everything down on any failure.
+    private func guardRebuild(_ why: String) async {
+        let now = Date()
+        guard VolumeEngineGuard.mayRebuild(previous: guardRebuilds, now: now) else {
+            note("the engine keeps failing (\(why)) — stopping it so the original audio plays", watchdog: true)
+            await stopEngine()
+            failures += 1
+            await finish(.off, reason: "failed: the audio engine kept stalling")
+            scheduleRetry()
+            return
+        }
+        guardRebuilds = guardRebuilds.filter { now.timeIntervalSince($0) < VolumeEngineGuard.rebuildWindow } + [now]
+        note("rebuilding the engine: \(why)", watchdog: true)
+        await forceRestart()
+        if mode != .software { note("rebuild failed (\(reason ?? "?")) — engine stopped, original audio unmuted", watchdog: true) }
+    }
+
+    /// Every minute: does the audio server hold a sleep assertion on OUR behalf, with nothing else playing for
+    /// five minutes? Then the engine alone is keeping the Mac (and the display) awake — pause it, or stop it.
+    private func startSleepWatchdog() {
+        sleepWatch?.cancel()
+        sleepWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await self?.checkSleepBlame()
+            }
+        }
+    }
+
+    private func checkSleepBlame() async {
+        let assertions = await Task.detached { AudioActivity.powerAssertions() }.value
+        let since = mode == .software ? lastOthersPlaying : .distantPast
+        guard let blame = VolumeEngineGuard.sleepBlame(assertions, myPID: getpid(), now: Date(), lastOthersPlaying: since)
+        else { return }
+        let held = Int(Date().timeIntervalSince(blame.since) / 60)
+        note("coreaudiod has held \(blame.type) for Owl Monitor for \(held) min with nothing else playing — \(engine.isIOActive ? "pausing" : "stopping") the engine", watchdog: true)
+        if engine.isIOActive { await pauseEngine() }
+        if engine.isIOActive || !engine.isRunning || mode != .software {
+            // Pause didn't take (or the assertion isn't the engine's I/O): tear it all down and start clean.
+            await stopEngine()
+            if mode == .software { mode = .off; reason = "starting"; revision += 1 }
+            scheduleRefresh(after: .seconds(2))
+        }
+    }
+
+    /// Log to the unified log (subsystem `app.owlmonitor.volume`) and to the app's own event log.
+    private func note(_ message: String, watchdog: Bool = false) {
+        (watchdog ? VolumeLog.watchdog : VolumeLog.engine).notice("\(message, privacy: .public)")
+        AppLog.shared.event("Volume: " + message)
     }
 
     // MARK: - State
@@ -403,7 +687,8 @@ final class VolumeController {
             active: mode != .off, mode: mode, enabled: app.settings.volumeEnabled,
             percent: l.percent, muted: l.muted, device: device?.name,
             reason: mode == .off ? (isStarting && !isReChecking ? "starting" : reason) : nil,
-            permission: AudioCapture.status()?.rawValue)
+            permission: AudioCapture.status()?.rawValue,
+            engine: mode == .software ? (engine.isIOActive ? "playing" : "idle") : nil)
     }
 
     // MARK: - Commands (each returns the state AFTER the action)
@@ -461,7 +746,7 @@ final class VolumeController {
             Task { @MainActor in
                 guard let self else { return }
                 self.promptShowing = false
-                AppLog.shared.event("Volume: System Audio Recording permission \(granted ? "granted" : "denied")")
+                self.note("System Audio Recording permission \(granted ? "granted" : "denied")")
                 await self.refresh()
             }
         }

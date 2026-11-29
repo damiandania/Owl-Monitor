@@ -32,4 +32,8 @@ uint32_t dm_vol_callbacks(const dm_vol *v);
 /// Highest output sample magnitude since the last call (then reset) — 0...1+, for diagnostics.
 float dm_vol_take_peak(dm_vol *v);
 
+/// Highest INPUT sample magnitude since the last call (then reset): what the tap delivered, before the gain.
+/// Tells "the tap hears nothing" apart from "the volume is at zero".
+float dm_vol_take_input_peak(dm_vol *v);
+
 #endif /* DM_VOLUME_H */

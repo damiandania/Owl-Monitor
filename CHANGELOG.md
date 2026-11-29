@@ -6,6 +6,16 @@ versions use [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Menu-bar item for an external display.** The notch bar sat over the built-in display's notch whenever
+  an external monitor was connected. Now, while any screen has no notch, the same information is one item
+  in the menu bar. It shows a status ring per project in its state colour, then the quota, all in the
+  system's black or white ink with no background of its own. A click drops down a Liquid Glass panel
+  through macOS 27's `NSStatusItemExpandedInterfaceDelegate`. The panel holds the quota choice
+  (Claude / GPT), one row per project with a round start/stop button, external servers, CPU/memory, and
+  Open Window / Quit. See `docs/MENU-BAR.md`.
+- **`engine` in `owl-monitor volume --json`:** `playing` or `idle` (paused because nothing plays) in
+  software mode. The volume log is the `app.owlmonitor.volume` subsystem
+  (`/usr/bin/log show --predicate 'subsystem == "app.owlmonitor.volume"' --info`).
 - **Background workers.** A project with a `worker` script (`worker`, `worker:dev`, …) gets a
   supervised long-running worker — its own run-control, terminal tab and process-table row.
 - **Production-build preview.** A project with a `preview` (or Next's `start`) script gets a Preview
@@ -51,6 +61,10 @@ versions use [SemVer](https://semver.org/).
   the hook shows agents now also points at `owl-monitor logs --build` for a failing build's full error.
 
 ### Changed
+- **The software volume pauses while nothing plays.** After 30 s with no other process playing to the output,
+  or at once when the screen is locked and nothing plays, the engine stops its I/O. The tap stays and now
+  mutes outright (`.muted`), so the first new sound can't blast out before the engine resumes, which a
+  process listener does within milliseconds.
 - **Menu-bar status glyph** now turns red when *any* supervised process (dev, worker, build, preview)
   is stopped or failed — not just a failed dev server.
 - **`owl-monitor build` is now synchronous.** It waits for the build to finish, then prints the tail
@@ -80,6 +94,21 @@ versions use [SemVer](https://semver.org/).
   colour extensions). All 14 test suites stay green. See `docs/ARCHITECTURE.md`.
 
 ### Fixed
+- **The Mac never went to sleep with the output on an HDMI monitor, and drained its battery overnight.**
+  The software-volume engine kept audio I/O running in total silence, so coreaudiod held idle-sleep and
+  display-sleep assertions on its behalf for hours. The engine wasn't torn down before a lid-close sleep
+  either, and one night lost 80 % → 1 % in 19 h of "sleep". The engine now pauses when idle, and a sleep
+  watchdog pauses it if coreaudiod still holds an assertion for Owl Monitor after 5 min of silence.
+  Before a system sleep it is stopped synchronously (`IORegisterForSystemPower`, which waits).
+- **HDMI audio dead until a reboot.** Audio I/O open on the HDMI output while the display link went down
+  and came back (a wake from hibernation) wedged the Mac's display-audio driver (`DCPAVAudioDriver`), and
+  every app's audio start then failed. Owl Monitor now opens no I/O on an HDMI / DisplayPort output while
+  its display sleeps, or until the display has been awake 6 s and the device has existed 5 s. That holds
+  for wakes, replugs and launch. With the display asleep the reason is `waitingForDisplay`.
+- **Silence after switching outputs.** A watchdog rebuilds the engine in four cases: it still points at a
+  re-created device (same UID, new id), its callback stops, the real device isn't running while apps
+  play, or the tap delivers only silence for 20 s. After three rebuilds in 5 min it stops, which unmutes
+  the original audio. A default-output change stops a mis-wired engine at once.
 - **OOM auto-scaling has fewer false positives.** A clean exit (code 0) is never treated as
   out-of-memory however the log reads, and a generic "allocation failed" only counts as OOM alongside
   a fatal-error marker — so a non-OOM crash isn't pointlessly retried with a bigger heap.

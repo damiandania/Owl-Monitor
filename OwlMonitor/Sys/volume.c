@@ -14,6 +14,7 @@ struct dm_vol {
     float slope;                 /* largest change of `current` per frame */
     _Atomic uint32_t callbacks;
     _Atomic float peak;
+    _Atomic float in_peak;
 };
 
 dm_vol *dm_vol_create(float gain, double sample_rate) {
@@ -27,6 +28,7 @@ dm_vol *dm_vol_create(float gain, double sample_rate) {
     v->slope = (float)(1.0 / (DM_RAMP_SECONDS * rate));
     atomic_init(&v->callbacks, 0);
     atomic_init(&v->peak, 0.0f);
+    atomic_init(&v->in_peak, 0.0f);
     return v;
 }
 
@@ -45,6 +47,10 @@ uint32_t dm_vol_callbacks(const dm_vol *v) {
 
 float dm_vol_take_peak(dm_vol *v) {
     return v ? atomic_exchange_explicit(&v->peak, 0.0f, memory_order_relaxed) : 0.0f;
+}
+
+float dm_vol_take_input_peak(dm_vol *v) {
+    return v ? atomic_exchange_explicit(&v->in_peak, 0.0f, memory_order_relaxed) : 0.0f;
 }
 
 /* One channel of a buffer list: where its first sample is and how far apart consecutive samples are. */
@@ -91,7 +97,7 @@ void dm_vol_render(dm_vol *v, const AudioBufferList *in, AudioBufferList *out) {
     float target = atomic_load_explicit(&v->target, memory_order_relaxed);
     float cur = v->current;
     float slope = v->slope;
-    float peak = 0.0f;
+    float peak = 0.0f, inPeak = 0.0f;
     /* Which input channel feeds each output channel: same index; a mono input feeds them all. */
     int map[DM_MAX_CHANNELS];
     for (int c = 0; c < nOut; c++) map[c] = c < nIn ? c : (nIn == 1 ? 0 : -1);
@@ -104,13 +110,18 @@ void dm_vol_render(dm_vol *v, const AudioBufferList *in, AudioBufferList *out) {
         for (int c = 0; c < nOut; c++) {
             int m = map[c];
             if (m < 0) continue;
-            float s = ins[m].base[(size_t)f * (size_t)ins[m].stride] * cur;
+            float x = ins[m].base[(size_t)f * (size_t)ins[m].stride];
+            float s = x * cur;
             outs[c].base[(size_t)f * (size_t)outs[c].stride] = s;
             float a = fabsf(s);
             if (a > peak) peak = a;
+            float ai = fabsf(x);
+            if (ai > inPeak) inPeak = ai;
         }
     }
     v->current = cur;
     float old = atomic_load_explicit(&v->peak, memory_order_relaxed);
     if (peak > old) atomic_store_explicit(&v->peak, peak, memory_order_relaxed);
+    float oldIn = atomic_load_explicit(&v->in_peak, memory_order_relaxed);
+    if (inPeak > oldIn) atomic_store_explicit(&v->in_peak, inPeak, memory_order_relaxed);
 }

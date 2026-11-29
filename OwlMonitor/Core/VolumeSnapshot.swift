@@ -25,19 +25,24 @@ struct VolumeSnapshot: Equatable, Sendable {
     /// Why it isn't active: `disabled`, `noOutput`, `starting`, `permissionNeeded`, `permissionDenied`,
     /// `permissionUnknown`, `permissionPrompt` (the system dialog is up), `deviceNotPlaying` (the output isn't
     /// consuming audio — nothing was muted; it is re-checked every few seconds and starts by itself when it
-    /// plays again), `audioServiceUnresponsive` (a Core Audio call never returned), `sleeping`, or `failed: …`.
+    /// plays again), `audioServiceUnresponsive` (a Core Audio call never returned), `sleeping`, `waitingForDisplay` (an HDMI /
+    /// DisplayPort output whose display is asleep: it is not touched until the display wakes and settles), or `failed: …`.
     /// nil while active.
     var reason: String?
     /// The system-audio-capture permission the software volume needs: `granted`, `denied`, `undetermined` — or
     /// nil when it can't be read. Reported in every mode (a hardware volume doesn't need it), so a client can
     /// tell whether switching to an output with no volume control would work.
     var permission: String?
+    /// In software mode: `playing` (the engine's I/O runs — the audio server keeps the Mac awake for it) or
+    /// `idle` (paused because nothing else is playing; resumes on the first sound). nil in other modes.
+    var engine: String? = nil
 
     var json: String {
         let object: [String: Any] = [
             "active": active, "mode": mode.rawValue, "enabled": enabled,
             "percent": percent, "muted": muted,
             "device": device ?? NSNull(), "reason": reason ?? NSNull(), "permission": permission ?? NSNull(),
+            "engine": engine ?? NSNull(),
         ]
         let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted])
         return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -52,11 +57,13 @@ struct VolumeSnapshot: Equatable, Sendable {
             case "permissionDenied": hint = " — allow Owl Monitor under System Settings › Privacy & Security › System Audio Recording"
             case "deviceNotPlaying": hint = " — the output isn't playing audio: unplug and replug it (HDMI) or restart the audio service; it is re-checked on its own"
             case "audioServiceUnresponsive": hint = " — macOS's audio service isn't responding; restarting it (or the Mac) clears it"
+            case "waitingForDisplay": hint = " — the monitor's display is asleep; it starts a few seconds after it wakes"
             default: hint = ""
             }
             return "Volume: not active (\(reason ?? "off"))\(hint)"
         }
         let level = muted ? "muted (\(percent)%)" : "\(percent)%"
-        return "Volume \(level) — \(mode.rawValue), \(device ?? "default output")"
+        let state = engine.map { " (engine \($0))" } ?? ""
+        return "Volume \(level) — \(mode.rawValue)\(state), \(device ?? "default output")"
     }
 }

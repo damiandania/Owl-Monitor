@@ -1,6 +1,14 @@
 import Foundation
 import CoreAudio
 import AudioToolbox
+import os
+
+/// The software volume's own log, readable with
+/// `/usr/bin/log show --predicate 'subsystem == "app.owlmonitor.volume"' --info --last 1h` (the full path: in zsh, `log` is a shell builtin).
+enum VolumeLog {
+    static let engine = Logger(subsystem: "app.owlmonitor.volume", category: "engine")
+    static let watchdog = Logger(subsystem: "app.owlmonitor.volume", category: "watchdog")
+}
 
 /// A software volume for an output that has none: it reads ALL the system's audio through a Core Audio
 /// process tap (the originals are muted while it does), multiplies it by a gain, and plays the result on the
@@ -9,6 +17,10 @@ import AudioToolbox
 ///
 /// Nothing system-wide is installed: no driver, no admin password. If this process dies for any reason,
 /// macOS destroys the tap and the audio returns to the output by itself.
+///
+/// While nothing is playing the engine is PAUSED (`pause`): its I/O stops, so the audio server stops holding
+/// the Mac and the HDMI display awake on its behalf, but the tap stays — muting — so the next sound can't
+/// come out at full volume before `resume` (milliseconds) puts the gain back in the path.
 ///
 /// `start` and `stop` block for a moment (they talk to the audio server) — call them off the main thread, and
 /// never concurrently with each other. `setGain` is wait-free and can be called from anywhere.
@@ -36,19 +48,31 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
     private var procID: AudioDeviceIOProcID?
     private var vol: OpaquePointer?   // dm_vol *
     private(set) var outputUID: String?
+    /// The output device's object id when the engine was built. HDMI devices are re-created (same UID, new id)
+    /// when the monitor re-syncs; an engine still pointing at the old one plays into nothing.
+    private(set) var outputID = AudioObjectID(kAudioObjectUnknown)
+    /// The I/O callback is running (false while paused or stopped).
+    private var ioRunning = false
     /// The sample rate the running engine was built at (0 when stopped).
     private(set) var sampleRate: Double = 0
     /// Bumped by every `stop()`. A `start` that finds it changed when it finishes was cancelled in the middle
     /// (the Mac going to sleep, the user turning it off): it tears itself down instead of leaving a tap alive.
     private var generation = 0
 
+    /// Built and holding the tap (playing or paused).
     var isRunning: Bool { lock.withLock { vol != nil && procID != nil && outputUID != nil } }
+
+    /// Built and its I/O is running — what makes the audio server keep the Mac awake.
+    var isIOActive: Bool { lock.withLock { vol != nil && procID != nil && outputUID != nil && ioRunning } }
 
     /// Render calls so far — proves the I/O callback is alive.
     var heartbeat: UInt32 { lock.withLock { vol.map { dm_vol_callbacks($0) } ?? 0 } }
 
     /// Output peak since the last call (diagnostics).
     func takePeak() -> Float { lock.withLock { vol.map { dm_vol_take_peak($0) } ?? 0 } }
+
+    /// Peak of what the tap delivered since the last call, before the gain.
+    func takeInputPeak() -> Float { lock.withLock { vol.map { dm_vol_take_input_peak($0) } ?? 0 } }
 
     /// Move to a linear gain (0…1). Glides over ~20 ms.
     func setGain(_ gain: Float) { lock.withLock { if let vol { dm_vol_set_gain(vol, gain) } } }
@@ -66,10 +90,47 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
             try build(outputUID: outputUID, gain: gain, generation: mine)
             guard lock.withLock({ generation }) == mine else { throw Failure.cancelled }
         } catch {
+            VolumeLog.engine.error("start on \(outputUID, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             stop()
             throw error
         }
-        lock.withLock { self.outputUID = outputUID }
+        lock.withLock { self.outputUID = outputUID; self.outputID = outputID }
+        VolumeLog.engine.notice("started on \(outputUID, privacy: .public) (device \(outputID)) at \(self.sampleRate, privacy: .public) Hz")
+    }
+
+    /// Stop the I/O but keep the tap and the aggregate: the audio server no longer counts us as playing (so it
+    /// stops preventing sleep), and the originals stay muted so nothing can blast out before `resume`.
+    /// No-op unless running. Blocking for a moment; on the engine's queue.
+    func pause() {
+        let (agg, proc) = lock.withLock { (aggregateID, procID) }
+        guard let proc, agg != kAudioObjectUnknown, lock.withLock({ ioRunning }) else { return }
+        let status = AudioDeviceStop(agg, proc)
+        lock.withLock { ioRunning = false }
+        VolumeLog.engine.notice("paused (nothing playing) — status \(status)")
+    }
+
+    /// Restart the I/O of a paused engine and prove it ticks. Throws `.noHeartbeat` if it doesn't within
+    /// `timeout`: the caller must then rebuild or stop, never leave the tap muting with nothing playing.
+    func resume(timeout: Double = 1.5) throws {
+        let (agg, proc) = lock.withLock { (aggregateID, procID) }
+        guard let proc, agg != kAudioObjectUnknown else { throw Failure.cancelled }
+        if lock.withLock({ ioRunning }) { return }
+        let before = heartbeat
+        let status = AudioDeviceStart(agg, proc)
+        guard status == noErr else {
+            VolumeLog.engine.error("resume failed to start the device: \(status)")
+            throw Failure.start(status)
+        }
+        lock.withLock { ioRunning = true }
+        let deadline = Date().addingTimeInterval(timeout)
+        while heartbeat == before {
+            guard Date() < deadline else {
+                VolumeLog.engine.error("resumed but the I/O callback never ran")
+                throw Failure.noHeartbeat
+            }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        VolumeLog.engine.notice("resumed (an app is playing)")
     }
 
     private func build(outputUID: String, gain: Float, generation mine: Int) throws {
@@ -80,7 +141,9 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
         let tapDescription = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
         tapDescription.name = "Owl Monitor volume"
         tapDescription.isPrivate = true
-        tapDescription.muteBehavior = .mutedWhenTapped
+        // Muted, not mutedWhenTapped: while the engine is paused nobody reads the tap, and mutedWhenTapped
+        // would let a new sound through at full volume until the I/O is back. Paused means nothing plays.
+        tapDescription.muteBehavior = .muted
 
         var tap = AudioObjectID(kAudioObjectUnknown)
         var status = AudioHardwareCreateProcessTap(tapDescription, &tap)
@@ -124,6 +187,7 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
 
         status = AudioDeviceStart(aggregate, proc)
         guard status == noErr else { throw Failure.start(status) }
+        lock.withLock { ioRunning = true }
 
         // Don't call it running until audio actually flows: a device that starts but never calls back would
         // leave the original output muted and nothing playing. An HDMI sink that has just been selected, on a
@@ -145,8 +209,11 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
         let (agg, tap, proc, processor) = (aggregateID, tapID, procID, vol)
         procID = nil; aggregateID = AudioObjectID(kAudioObjectUnknown); tapID = AudioObjectID(kAudioObjectUnknown); vol = nil
         outputUID = nil
+        outputID = AudioObjectID(kAudioObjectUnknown)
+        ioRunning = false
         sampleRate = 0
         lock.unlock()
+        if tap != kAudioObjectUnknown { VolumeLog.engine.notice("stopped — tap destroyed, original audio unmuted") }
 
         if let proc, agg != kAudioObjectUnknown {
             AudioDeviceStop(agg, proc)

@@ -100,6 +100,11 @@ owl-monitor stop <path> --force     # close everything Owl Monitor runs for the 
   asked for, and the engine starts at it once macOS allows). Every change draws macOS's own volume overlay. `volume on` may bring up macOS's System Audio
   Recording prompt; if it was refused, allow Owl Monitor under System Settings › Privacy & Security. The software volume follows the
   default output (switching to headphones hands the volume to them), and is square-law (50 % is −12 dB).
+  In `software` mode, `engine` is `playing` or `idle`. `idle` means paused: nothing else has played for 30 s, so the audio server
+  stops keeping the Mac and the HDMI display awake for it. The first sound resumes it within milliseconds, with the tap still
+  muting, so there is no full-volume blast. Diagnose with
+  `/usr/bin/log show --predicate 'subsystem == "app.owlmonitor.volume"' --info --last 1h` (the full path: in zsh, `log` is a shell builtin) and `pmset -g assertions`
+  (look for coreaudiod held on Owl Monitor's behalf).
 
 - `awake` drives the same switch as the toolbar cup, so what the CLI does is what the app shows.
 - `quota` reports what the notch shows. `status` is `ok`, `pending` (no reading yet — Codex starts on the first call), or an error

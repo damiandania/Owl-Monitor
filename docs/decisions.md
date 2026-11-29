@@ -156,6 +156,46 @@ with the decisions of PRs #3–#5.
   `deviceNotPlaying` with nothing muted, and since that check is free it is repeated every 5, 10, 20, then 30 s for as long as it takes, so the
   volume engages on its own when the output plays again. A Core Audio call that never returns is reported as `audioServiceUnresponsive` after
   12 s and no further work is queued behind it.
+- **2026-11-29 — The engine pauses while nothing plays, and two watchdogs guard it.** A running engine is an I/O client of
+  the output. On an HDMI monitor, coreaudiod held `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` on its behalf
+  indefinitely (1 h 37 min and 3 h 42 min in `pmset -g log`), even in silence, so the Mac never slept. After 30 s with no other
+  process running output on that device (`kAudioProcessPropertyIsRunningOutput` / `kAudioProcessPropertyDevices`), the engine pauses
+  its I/O. It pauses at once if the screen is locked and nothing plays. The tap stays and is now `.muted` rather than `.mutedWhenTapped`, so the
+  next sound can't come out at full volume before a process listener resumes the I/O (milliseconds).
+  - **Watchdog ticks** (2 s, `VolumeEngineGuard.decide`) rebuild the engine in four cases: it is wired to a device id that is no
+    longer the default (HDMI devices are re-created with the same UID), its heartbeat stops, the real device isn't running while apps
+    play, or the tap delivers only digital silence for 20 s while apps play (once per stretch). After three rebuilds in 5 min the
+    engine is stopped, so the original audio plays unmuted.
+  - **Default-output change.** It stops a mis-wired engine at once instead of after the refresh debounce.
+  - **Sleep watchdog** (1 min, `IOPMCopyAssertionsByProcess`). It pauses or stops the engine if coreaudiod has held an idle-sleep
+    assertion *on Owl Monitor's behalf* (`AssertionOnBehalfOfPID`) for 5 min with nothing else playing.
+  - **Screen lock.** It doesn't stop a playing engine: music playing while locked would otherwise jump to full volume.
+    For display sleep, see the HDMI entry below.
+  - **Silent probes of a dead output.** Each one opens I/O and earns a sleep assertion for ~10 s, so they are suspended while the
+    display is asleep or locked.
+- **2026-11-29 — "Nothing plays on the HDMI monitor" was the Mac's display audio driver, not the engine.** With Owl Monitor's
+  volume off and coreaudiod restarted, a plain I/O callback on the MAG274Q still failed. The kernel's `DCPAVAudioDriver` (HDMI/DP
+  audio through the display coprocessor) started its DMA with `_hostTime=0`, and coreaudiod logged `StartIOThread … Error 'stop'`
+  for every client. Replugging the cable, restarting coreaudiod and sleeping the display didn't clear it. Owl Monitor can't repair
+  that; it reports `deviceNotPlaying`, mutes nothing, and stops probing while the display sleeps.
+- **2026-11-29 — No audio I/O on an HDMI / DisplayPort output while its link is down or settling.** The trigger was Owl Monitor.
+  At 1 % battery the Mac hibernated with the engine still running, because the NSWorkspace sleep notice doesn't wait for the
+  asynchronous teardown. At the wake (14:52:55), the log shows Owl Monitor's I/O contexts paused and resumed 1.3 s in, while the
+  USB-C → DisplayPort → HDMI link was still re-training. Then come `DCPAVAudioInterface::handleOpen failed to create event source`
+  ×9, and the driver stayed wedged until a reboot. Owl Monitor also rebuilt 2 s after any wake, and on launch and replug opened the
+  device at once. Now:
+  - **System sleep.** The engine is stopped synchronously from `IORegisterForSystemPower` (sleep waits for
+    `IOAllowPowerChange`, bounded at 4 s), not from `NSWorkspace.willSleepNotification`.
+  - **Display asleep.** The engine pauses its I/O even if music plays: a sleeping monitor can't play it, and the link is down.
+  - **Settle before opening.** An `hdmi` / `dprt` output is opened (probe, start, resume, rebuild) only once the display has been
+    awake 6 s and the device object has existed 5 s (`VolumeEngineGuard.settleRemaining`). With the display asleep the volume reports
+    `waitingForDisplay` and touches nothing.
+  - **Screen lock** still pauses only when nothing plays.
+  - **Not covered.** Another app's own I/O across a forced sleep (closing the lid while music plays) is outside Owl Monitor's reach.
+  - **The battery cost.** On 11-28 the Mac rebooted at 15:26. With the default output on the HDMI monitor, a coreaudiod audio
+    context held `PreventUserIdleDisplaySleep` for 18 h 57 min, across the whole clamshell sleep. In 19 h of sleep the battery went
+    80 % → 1 %, against 0–1 % on the previous nights' 10–12 h sleeps. The Mac then hibernated, and that hibernation is the wake
+    above. Every system sleep now writes "system going to sleep — …" to the `app.owlmonitor.volume` log, so the next one can be checked.
 - **2026-10-21 — Volume commands never wait on a start.** They answer within a few seconds (`reason: "starting"` while one is under way),
   because a `volume status` that hung for 40 s made the clients that poll it hang too.
 
