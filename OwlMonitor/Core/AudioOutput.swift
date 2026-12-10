@@ -160,7 +160,11 @@ enum AudioOutput {
     /// appears or goes away, or the default moves — NOT when the audio server reshuffles its own object list
     /// (which creating our private aggregate device also does).
     static func outputsSignature() -> String {
-        (allOutputs().map(\.uid).sorted() + [defaultOutput()?.uid ?? "-"]).joined(separator: "|")
+        // Aggregate devices ('grup') are left out: the engine's own private aggregate is visible to this process,
+        // so every start or teardown changed the signature, reset the retry back-off and retried 1 s later — a
+        // failing start was retried every ~5 s for minutes (62 times in one night), muting and unmuting the output.
+        let real = allOutputs().filter { $0.transport != "grup" }
+        return (real.map(\.uid).sorted() + [defaultOutput()?.uid ?? "-"]).joined(separator: "|")
     }
 
     static func outputChannelCount(_ id: AudioObjectID) -> Int {

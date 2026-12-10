@@ -6,6 +6,9 @@ versions use [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`--no-launch` for any CLI command.** If the app isn't running, the command exits 3 ("Owl Monitor isn't
+  running") instead of starting it. Clients that poll (the Stream Dock plugin's status, keep-awake and quota
+  polls) pass it, so quitting the app keeps it quit. Before, the next poll reopened it within 3 s.
 - **Menu-bar item for an external display.** The notch bar sat over the built-in display's notch whenever
   an external monitor was connected. Now, while any screen has no notch, the same information is one item
   in the menu bar. It shows a status ring per project in its state colour, then the quota, all in the

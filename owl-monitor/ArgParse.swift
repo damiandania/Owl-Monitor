@@ -48,6 +48,14 @@ enum DMParse {
         return out
     }
 
+    /// The global `--no-launch` flag, accepted anywhere on the command line: removes it and says whether it was
+    /// there. With it, a command that finds the app closed fails (exit 3) instead of opening the app, so a client
+    /// that polls (the Stream Dock) doesn't reopen an app the user just quit.
+    static func extractNoLaunch(_ args: [String]) -> (args: [String], noLaunch: Bool) {
+        let kept = args.filter { $0 != "--no-launch" }
+        return (kept, kept.count != args.count)
+    }
+
     /// Resolve a user-supplied path to an absolute, tilde-expanded, normalized path (relative paths
     /// resolve against the current working directory).
     static func absolutePath(_ p: String, cwd: String = FileManager.default.currentDirectoryPath) -> String {

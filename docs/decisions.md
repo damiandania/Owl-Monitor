@@ -198,6 +198,23 @@ with the decisions of PRs #3–#5.
     above. Every system sleep now writes "system going to sleep — …" to the `app.owlmonitor.volume` log, so the next one can be checked.
 - **2026-10-21 — Volume commands never wait on a start.** They answer within a few seconds (`reason: "starting"` while one is under way),
   because a `volume status` that hung for 40 s made the clients that poll it hang too.
+- **2026-11-30 — Correction: the HDMI wedge comes from waking from hibernation, not from Owl Monitor.** It happened again,
+  with Owl Monitor's audio closed. Its last line before the night's sleep was "system going to sleep — no audio engine open",
+  and it opened nothing after the wake. At 17:05:06 the Mac woke from the hibernation the empty battery forced (SafeSleep Wake),
+  and 2 s later `DCPAVAudioInterface::handleOpen failed` ×9 hit with no client involved; `_hostTime=0` followed for good. Ordinary
+  display wakes and sleeps produce the same burst (17:53, 18:33, 19:01, 20:12, 22:12, 22:36, 23:04 the day before) and the
+  driver recovers; only a hibernation wake leaves it wedged. The 11-29 entry above blamed Owl Monitor's I/O contexts
+  open at that wake. They were there, but they weren't the cause. The settle and sleep guards stay: they are cheap and
+  avoid I/O during link changes.
+  - **Why it hibernated.** The battery drained with idle sleep working: the Mac slept at 00:16 and stayed asleep. The monitor
+    comes through one USB-C cable (`Port-USB-C@1`, DisplayPort with a DP→HDMI converter, plus 52 W of USB-C PD). When the Mac
+    sleeps, the DisplayPort transport goes inactive (00:16:06) and the power source switches to battery (00:16:30) for the rest
+    of the night: 100 % → 1 % by 14:40, about 7 %/h while asleep. That is the setup's power path, not software. Power the Mac
+    from its own charger, not through the display's cable.
+- **2026-11-30 — Aggregate devices are left out of the outputs signature.** The engine's private aggregate is visible to Owl
+  Monitor itself, so each start or teardown changed `AudioOutput.outputsSignature()`. `audioSetupChanged` then reset the retry
+  back-off and retried 1 s later: a start that failed right after a display wake was retried every ~5 s, 62 times in 5 minutes,
+  and each try muted and unmuted the output.
 
 ## Icons
 

@@ -39,5 +39,15 @@ chk(DMParse.absolutePath("/a/b") == "/a/b", "abs stays abs")
 chk(DMParse.absolutePath("foo", cwd: "/work") == "/work/foo", "relative resolves against cwd")
 chk(DMParse.absolutePath("../x", cwd: "/work/sub") == "/work/x", "normalizes ..")
 
+// --no-launch: global, anywhere, removed before the subcommand parses its own flags.
+let n1 = DMParse.extractNoLaunch(["status", "--json", "--no-launch"])
+chk(n1.noLaunch && n1.args == ["status", "--json"], "--no-launch after the flags is taken out")
+let n2 = DMParse.extractNoLaunch(["--no-launch", "quota", "--json"])
+chk(n2.noLaunch && n2.args == ["quota", "--json"], "--no-launch before the command is taken out")
+let n3 = DMParse.extractNoLaunch(["awake", "status"])
+chk(!n3.noLaunch && n3.args == ["awake", "status"], "without it nothing changes")
+chk(DMParse.parse(Array(n1.args.dropFirst()), boolFlags: ["--json"], allowGB: false).error == nil,
+    "the command's own parser never sees --no-launch")
+
 print(fail == 0 ? "ALL ARGPARSE TESTS PASSED" : "\(fail) ARGPARSE TEST(S) FAILED")
 exit(Int32(fail))

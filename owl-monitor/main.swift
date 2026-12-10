@@ -40,9 +40,13 @@ USAGE:
   owl-monitor version               Print the version (aliases: -v, --version)
   owl-monitor docs                  Print this help
 
+  --no-launch                       (any command) If the app isn't running, exit 3 instead of starting it —
+                                    for clients that poll, so quitting the app keeps it quit
+
 One supervised server PER PROJECT; several projects can run at once. Paths default to the
 current directory and are resolved to absolute. The Owl Monitor app hosts the hub at
-~/Library/Application Support/OwlMonitor/dm.sock — if it isn't running, it's started for you.
+~/Library/Application Support/OwlMonitor/dm.sock — if it isn't running, it's started for you
+(unless --no-launch is given: then the command exits 3 with "Owl Monitor isn't running").
 
 If a build is in progress (this project's OR another's), `up`/`preview` do NOT interrupt it: they
 WAIT, keep listening, and start the server automatically once every build finishes — no --wait
@@ -50,7 +54,7 @@ needed. `--wait` additionally blocks until the server answers HTTP and prints it
 `status --json` includes `building`/`buildElapsed`/`buildETA` so an agent can coordinate.
 """
 
-let args = Array(CommandLine.arguments.dropFirst())
+let (args, noLaunch) = DMParse.extractNoLaunch(Array(CommandLine.arguments.dropFirst()))
 let cmd = args.first ?? "status"
 let rest = Array(args.dropFirst())
 
@@ -104,6 +108,11 @@ func launchAppAndWait() -> Bool {
 
 func requireHub(_ req: IPCRequest) -> [IPCMessage] {
     if let messages = roundtrip(req) { return messages }
+    // A polling client asked not to reopen an app the user quit: report it and stop (exit 3 = not running).
+    if noLaunch {
+        FileHandle.standardError.write(Data("owl-monitor: Owl Monitor isn't running (--no-launch)\n".utf8))
+        exit(3)
+    }
     // Hub unreachable — start the app, then retry (the first request right after a
     // cold launch can race the IPC accept loop, so give it a few attempts).
     FileHandle.standardError.write(Data("owl-monitor: starting Owl Monitor…\n".utf8))
