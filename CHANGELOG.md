@@ -64,6 +64,11 @@ versions use [SemVer](https://semver.org/).
   the hook shows agents now also points at `owl-monitor logs --build` for a failing build's full error.
 
 ### Changed
+- **Builds only pause the other servers when RAM is short.** The rule came from an 8 GB Mac. Now it holds
+  always under 16 GB, and on a bigger Mac only when the kernel reports memory pressure or the free RAM can't
+  hold the build's heap plus 2 GB. Otherwise the build runs beside them, and other projects' `up` / `preview`
+  no longer wait for it: only a build that paused the servers holds launches back (`buildHoldsRAM` in
+  `status --json`). The heap ladder, the RAM reserve and the shared budget already followed the Mac's RAM.
 - **The software volume pauses while nothing plays.** After 30 s with no other process playing to the output,
   or at once when the screen is locked and nothing plays, the engine stops its I/O. The tap stays and now
   mutes outright (`.muted`), so the first new sound can't blast out before the engine resumes, which a
@@ -97,6 +102,9 @@ versions use [SemVer](https://semver.org/).
   colour extensions). All 14 test suites stay green. See `docs/ARCHITECTURE.md`.
 
 ### Fixed
+- **The launch reply no longer reports a cap that didn't happen.** In auto heap mode `up` compared the heap
+  against the framework's default (8 GB for Nuxt and Next) instead of the learned level, and said "capped from
+  8 GB to fit 24 GB RAM" for an ordinary 4 GB start.
 - **The Mac never went to sleep with the output on an HDMI monitor, and drained its battery overnight.**
   The software-volume engine kept audio I/O running in total silence, so coreaudiod held idle-sleep and
   display-sleep assertions on its behalf for hours. The engine wasn't torn down before a lid-close sleep

@@ -104,7 +104,9 @@ final class IPCServer {
             // budget because other servers are running — never a silent shrink.
             let learned = app.effectiveMemoryGB(for: toLaunch)
             let gb = app.sessions[toLaunch.id]?.lastMemoryGB ?? learned
-            let requested = toLaunch.memoryAuto ? Detector.defaultMemoryGB(for: toLaunch.framework) : toLaunch.memoryGB
+            // Auto mode asks for its learned level (it starts at 4 GB and climbs on OOM), not the framework's
+            // default — comparing against that reported "capped from 8 GB to fit 24 GB RAM" when nothing was capped.
+            let requested = toLaunch.memoryAuto ? learned : toLaunch.memoryGB
             let capNote = gb < learned
                 ? " — shared: trimmed from \(learned) GB so the servers running fit \(app.systemRAMGB) GB RAM"
                 : gb < requested ? " — capped from \(requested) GB to fit \(app.systemRAMGB) GB RAM" : ""
@@ -340,6 +342,7 @@ final class IPCServer {
         }
         if building {
             info.building = true
+            info.buildHoldsRAM = app.buildsHoldingRAM.contains(p.id)
             info.buildElapsed = build?.startedAt.map { Date().timeIntervalSince($0) }
             info.buildETA = p.lastBuildSeconds
         }
@@ -380,16 +383,17 @@ final class IPCServer {
         return project
     }
 
-    /// If ANY build is running (this project's OR another's), an agent-directed "busy" message; nil
-    /// when nothing is building. Two reasons a launch waits, not just the same-project mutual
-    /// exclusion: (1) this project's own build stops its server first, so the server can only start
-    /// after it; (2) a build on a RAM-constrained Mac PAUSES every other project's dev server to
-    /// claim the memory (see `pauseActiveServersForBuild`), so launching a different project mid-build
-    /// both fights the build for RAM and would be paused anyway. The CLI waits on this reply and
+    /// If a build that concerns this launch is running, an agent-directed "busy" message; nil otherwise.
+    /// Two reasons a launch waits: (1) this project's own build stops its server first, so the server can
+    /// only start after it; (2) a build that is short of RAM PAUSES every other project's dev server to
+    /// claim the memory (`AppState.buildsHoldingRAM`), so launching a different project mid-build both
+    /// fights the build for RAM and would be paused anyway. A build on a roomy Mac holds nothing back. The CLI waits on this reply and
     /// relaunches once builds clear, so the message tells the agent exactly that — keep listening,
     /// Owl Monitor will start it automatically, don't work around it.
     private static func buildBusyMessage(_ project: Project, app: AppState) -> String? {
-        let running = app.builds.values.filter { $0.isRunning }
+        let running = app.builds.values.filter {
+            $0.isRunning && ($0.project.id == project.id || app.buildsHoldingRAM.contains($0.project.id))
+        }
         guard !running.isEmpty else { return nil }
         let parts = running.map { b -> String in
             let elapsed = b.startedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0

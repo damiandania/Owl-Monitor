@@ -37,10 +37,25 @@ extension AppState {
         }
 
         // Only one of dev/build/preview runs per project — stop this project's dev/preview (they stay
-        // Stopped, not relaunched). OTHER projects' servers are merely paused for RAM and relaunched.
+        // Stopped, not relaunched). OTHER projects' servers are paused for RAM and relaunched — but only when
+        // RAM is short (always on a small Mac); on a roomy one the build runs beside them.
         stopSiblings(of: "build", for: project)
-        let pausedServerIDs = pauseActiveServersForBuild(buildName: project.name, excluding: project.id)
-        defer { relaunchPausedServers(pausedServerIDs) }
+        let holdRAM = MemoryGuard.shouldPauseServersForBuild(
+            systemGB: systemRAMGB, buildHeapGB: effectiveBuildMemoryGB(for: project),
+            memUsed: systemSampler.systemMemUsed, memTotal: systemSampler.totalMem,
+            memoryLevel: Int(dm_memory_pressure_level()))
+        var pausedServerIDs: [Project.ID] = []
+        if holdRAM {
+            buildsHoldingRAM.insert(project.id)
+            pausedServerIDs = pauseActiveServersForBuild(buildName: project.name, excluding: project.id)
+        } else {
+            let freeGB = max(0, systemSampler.totalMem - systemSampler.systemMemUsed) / 1_073_741_824
+            AppLog.shared.event(String(format: "Build %@: %.1f GB free — the other servers keep running", project.name, freeGB))
+        }
+        defer {
+            buildsHoldingRAM.remove(project.id)
+            relaunchPausedServers(pausedServerIDs)
+        }
 
         // RAM relief for the build — the whole point of this app on small Macs. (1) the other
         // projects' servers were stopped above, (2) surface the resource advisor so heavy
@@ -66,6 +81,7 @@ extension AppState {
     /// Pause every active dev server (not just this project's) so the build gets the most RAM — on a
     /// starved Mac even another project's server can drive the build into a kernel SIGKILL (not a
     /// clean V8 OOM), which fails it and defeats the autoscaler. Returns the ids to relaunch after.
+    /// Only called when `MemoryGuard.shouldPauseServersForBuild` says RAM is short.
     private func pauseActiveServersForBuild(buildName: String, excluding excludedID: Project.ID) -> [Project.ID] {
         let ids = sessions.compactMap { $0.key != excludedID && $0.value.state.isActive ? $0.key : nil }
         for id in ids { sessions[id]?.stop() }

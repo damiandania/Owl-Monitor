@@ -13,6 +13,9 @@ final class AppState {
     var sessions: [Project.ID: DevSession] = [:]
     /// One build per project, keyed by project id.
     var builds: [Project.ID: BuildRunner] = [:]
+    /// Builds running that paused the other projects' dev servers for RAM (`MemoryGuard.shouldPauseServersForBuild`).
+    /// Only these hold back other projects' launches; a build on a roomy Mac runs beside them.
+    var buildsHoldingRAM: Set<Project.ID> = []
     /// One long-running background worker per project, keyed by project id.
     var workers: [Project.ID: WorkerRunner] = [:]
     /// One production-build preview server per project — a DevSession running the project's preview

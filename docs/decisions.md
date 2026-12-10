@@ -31,7 +31,7 @@ with the decisions of PRs #3–#5.
 - **2026-10-13 — `purge` and `--optimize-for-size` were removed.** `purge` needs root (a silent no-op for an
   app); V8 flags other than `--max-old-space-size` are rejected in `NODE_OPTIONS` and make Node exit at once.
 
-## Memory (8 GB Macs)
+## Memory
 
 - **2026-10-13 — Shared-RAM heap budget.** Auto-mode launches get `round((RAM − reserve) / (others + 1))`,
   reserve = `max(3 GB, RAM / 4)`, never above the learned level and never below the proven floor
@@ -49,6 +49,12 @@ with the decisions of PRs #3–#5.
 - **2026-10-13 — The pressure alert follows live state.** `systemUnderPressure` = stuck, or (during a build)
   suggestions exist. An in-flight Claude evaluation or leftover suggestions no longer count; the refinement has
   a 90 s timeout and its answer is dropped if no longer wanted.
+- **2026-12-10 — A build pauses the other servers only when RAM is short.** Pausing every dev server for a build,
+  and holding every other launch back while any build ran, was right on the 8 GB Mac. There, a build next to a
+  multi-GB server was SIGKILLed by the kernel before V8 raised a clean OOM. On a 24 GB M6 it just interrupted work.
+  `MemoryGuard.shouldPauseServersForBuild` keeps the old rule under 16 GB. Above that it pauses only on kernel
+  pressure (level ≥ warning) or when free RAM (total − active − wired − compressed; file cache is reclaimable)
+  is below the build's heap + 2 GB. Only builds that paused the servers make other projects' launches wait.
 
 ## Security
 

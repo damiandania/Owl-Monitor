@@ -122,6 +122,21 @@ chk(NativeVolumeHUD.filledBlocks(forPercent: 500) == 16 && NativeVolumeHUD.fille
 
 // --- VolumeSnapshot: the JSON an external client reads from `owl-monitor volume --json` ---
 func vjson(_ s: VolumeSnapshot) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(s.json.utf8))) as? [String: Any] ?? [:] }
+// Build beside running servers: pause the others only when RAM is short (always on a small Mac).
+let GiB = 1_073_741_824.0
+chk(MemoryGuard.shouldPauseServersForBuild(systemGB: 8, buildHeapGB: 4, memUsed: 2 * GiB, memTotal: 8 * GiB, memoryLevel: 1),
+    "8 GB Mac: a build always pauses the other servers (the SIGKILL lesson)")
+chk(!MemoryGuard.shouldPauseServersForBuild(systemGB: 24, buildHeapGB: 4, memUsed: 8 * GiB, memTotal: 24 * GiB, memoryLevel: 1),
+    "24 GB Mac, 16 GB free, 4 GB build: the servers keep running")
+chk(MemoryGuard.shouldPauseServersForBuild(systemGB: 24, buildHeapGB: 4, memUsed: 19 * GiB, memTotal: 24 * GiB, memoryLevel: 1),
+    "24 GB Mac with 5 GB free < 4 GB heap + 2 GB headroom: pause")
+chk(MemoryGuard.shouldPauseServersForBuild(systemGB: 24, buildHeapGB: 4, memUsed: 6 * GiB, memTotal: 24 * GiB, memoryLevel: 2),
+    "kernel memory warning: pause whatever the free count says")
+chk(MemoryGuard.shouldPauseServersForBuild(systemGB: 24, buildHeapGB: 16, memUsed: 8 * GiB, memTotal: 24 * GiB, memoryLevel: 1),
+    "a 16 GB build heap needs 18 GB free: pause")
+chk(!MemoryGuard.shouldPauseServersForBuild(systemGB: 16, buildHeapGB: 4, memUsed: 4 * GiB, memTotal: 16 * GiB, memoryLevel: 0),
+    "16 GB Mac with room and the kernel level unreadable: run beside them")
+
 let soft = VolumeSnapshot(active: true, mode: .software, enabled: true, percent: 56, muted: false, device: "MAG274Q QD E2", reason: nil, permission: "granted")
 let sj = vjson(soft)
 chk(sj["active"] as? Bool == true && sj["percent"] as? Int == 56 && sj["muted"] as? Bool == false && sj["device"] as? String == "MAG274Q QD E2",

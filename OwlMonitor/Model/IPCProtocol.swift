@@ -55,6 +55,9 @@ struct IPCServerInfo: Codable, Sendable {
     /// Ready-made launch progress, 0...0.95 (`ready` fills the rest): elapsed / ETA, split at the moment the
     /// server prints its URL when that is known (see `LaunchTiming.progress`). nil with no ETA.
     var launchProgress: Double? = nil
+    /// While building: the build paused the other projects' servers for RAM, so other launches wait for it.
+    /// false = it runs beside them (roomy Mac). nil from an app that predates this field: treat as true.
+    var buildHoldsRAM: Bool? = nil
     /// Seconds since the current build started.
     var buildElapsed: Double? = nil
     /// Expected total build seconds (the last successful build's duration), for an ETA.

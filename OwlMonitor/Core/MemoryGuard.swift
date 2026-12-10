@@ -29,6 +29,27 @@ enum MemoryGuard {
             + " — starting it may cause heavy swapping. Consider closing idle projects or lowering its heap."
     }
 
+    // MARK: - Builds beside running servers
+
+    /// Below this much RAM a build always pauses the other projects' dev servers. That rule came from an
+    /// 8 GB Mac, where a build next to a multi-GB server was SIGKILLed by the kernel before V8 could raise
+    /// a clean, autoscalable OOM.
+    static let roomyRAMGB = 16
+    /// Free RAM (GB) a build must have beyond its own heap ceiling to run beside the other servers.
+    static let buildHeadroomGB = 2
+
+    /// Whether a build should pause the other projects' dev servers to claim their RAM. Always on a Mac
+    /// under `roomyRAMGB`. On a bigger one only when memory is actually short: the kernel already reports
+    /// pressure (`memoryLevel` ≥ 2 = warning, 4 = critical; 0 = unknown), or the free RAM can't hold the
+    /// build's heap plus `buildHeadroomGB`. Otherwise pausing just interrupts servers for nothing.
+    static func shouldPauseServersForBuild(systemGB: Int, buildHeapGB: Int, memUsed: Double, memTotal: Double,
+                                           memoryLevel: Int) -> Bool {
+        if systemGB < roomyRAMGB { return true }
+        if memoryLevel >= 2 { return true }
+        let freeGB = max(0, memTotal - memUsed) / gb
+        return freeGB < Double(buildHeapGB + buildHeadroomGB)
+    }
+
     // MARK: - Heap budget
 
     /// RAM (GB) left for macOS and your other apps (browser, editor) before any Node heap is handed

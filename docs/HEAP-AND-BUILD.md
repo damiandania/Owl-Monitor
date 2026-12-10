@@ -97,8 +97,13 @@ floor) → `projects.json`. The log is cleared on each
 relaunch, so a stale OOM message can't trigger a second climb — only a *fresh* OOM does.
 
 ### Build (`AppState.runBuildAndWait`)
-**First, the build pauses ALL active dev servers** (not just this project's — even another project's
-server can starve the build on a small machine) and relaunches them after — deferred via a Task with
+**First, if RAM is short, the build pauses ALL active dev servers** (not just this project's — even another
+project's server can starve the build on a small machine) and relaunches them after. "Short" is
+`MemoryGuard.shouldPauseServersForBuild`: always on a Mac under 16 GB; on a bigger one only when the kernel
+reports memory pressure (warning or critical) or the free RAM (total − active − wired − compressed) is below
+the build's heap + 2 GB. On a 24 GB Mac with room, the build runs **beside** the other servers, and only a
+build that paused them (`AppState.buildsHoldingRAM`) makes other projects' launches wait (`buildHoldsRAM` in
+`status --json`). This project's own server is always stopped for its build. When it pauses them, the build relaunches them — deferred via a Task with
 a short settle delay so it doesn't race the just-paused sessions' state transitions. This frees RAM:
 on a RAM-starved Mac, a build running alongside a multi-GB dev server gets **SIGKILLed by the kernel**
 before V8 reaches its own limit — which fails the build *and* defeats the autoscaler, because a

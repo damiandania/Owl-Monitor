@@ -179,15 +179,15 @@ func startServer(cmd: String, path: String, gb: Int?, wait: Bool) {
     }
 }
 
-/// Block until NO project is building (or the timeout elapses), printing occasional progress to
-/// stderr. Used when a launch is deferred behind an in-flight build — this project's OR another's,
-/// since a build pauses every dev server for RAM, so we wait for ALL builds to clear before starting
-/// the server. Builds can be long (plus OOM heap-retries), so the cap is generous.
+/// Block until no build that concerns this launch is running (or the timeout elapses), printing
+/// occasional progress to stderr: this project's own build, or another's that paused the dev servers
+/// for RAM (`buildHoldsRAM`; nil from an older app counts as true). A build running beside the servers
+/// on a roomy Mac doesn't hold us. Builds can be long (plus OOM heap-retries), so the cap is generous.
 func waitForBuildsToClear(_ path: String, timeoutSeconds: Double = 1800) {
     let deadline = Date().addingTimeInterval(timeoutSeconds)
     var lastNote = -15
     while Date() < deadline {
-        let building = fetchServers().filter { $0.building == true }
+        let building = fetchServers().filter { $0.building == true && ($0.path == path || $0.buildHoldsRAM != false) }
         if building.isEmpty {
             FileHandle.standardError.write(Data("owl-monitor: build finished — starting the server now…\n".utf8))
             return
