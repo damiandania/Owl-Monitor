@@ -65,8 +65,9 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
   DisplayPort output no I/O is opened while its display sleeps or before its link has settled (display awake 6 s, device 5 s), and
   `SystemPowerObserver` (`IORegisterForSystemPower`) stops the engine before a system sleep is allowed. These guard the Mac's
   display-audio driver, which wedged until a reboot when I/O stayed open across a link reset. Logs go to the `app.owlmonitor.volume`
-  subsystem. `VolumeMath` (curve, 1/16 steps), `VolumeEngineGuard` and `VolumeSnapshot` (the JSON contract) are pure. `NativeVolumeHUD` draws the system's own volume overlay through the private
-  `OSDManager` (OSD.framework) after each change; it is cosmetic and returns false if the symbol ever disappears.
+  subsystem. `VolumeMath` (curve, 1/16 steps), `VolumeEngineGuard` and `VolumeSnapshot` (the JSON contract) are pure. After each change the software volume shows `VolumeBanner` (Views), Owl Monitor's
+  look-alike of the system's volume banner, because macOS 27's Control Center ignores volume requests through the private
+  `OSDManager`; the hardware volume still asks `NativeVolumeHUD` (OSDManager). Both are cosmetic.
 - **`MemoryGuard`** — pure, headless-tested memory policy: the shared-RAM heap budget
   (`budgetedHeapGB`), idle detection (`isIdle`), recognising the server's access-log echo of Owl
   Monitor's own health probe (`probeEchoPattern`), and the launch / swap warnings.

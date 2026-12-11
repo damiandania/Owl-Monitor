@@ -46,6 +46,8 @@ final class VolumeController {
     @ObservationIgnored private var volumeBeforeMute: [String: Float] = [:]
     /// The macOS permission prompt is on screen.
     @ObservationIgnored private var promptShowing = false
+    /// When a volume command last asked for the permission (see `enableOnCommand`).
+    @ObservationIgnored private var lastPermissionAsk: Date?
     /// Consecutive failed engine starts, and the pending retry. A failure retries after a growing delay
     /// (`VolumeMath.retryDelay`), a few times; then it waits for the audio setup to change or for a command (`volume on` / `restart`).
     /// Retrying at once, as the first version did, hammered the audio server — each attempt mutes and un-mutes
@@ -357,11 +359,24 @@ final class VolumeController {
     /// A volume COMMAND is consent to the software volume: on an output with no volume of its own, the first
     /// `up` / `down` / `set` / `mute` switches it on (and brings up macOS's permission prompt if it was never
     /// asked) instead of answering "disabled" and leaving the user wondering why nothing happened.
+    ///
+    /// The same goes when it is already on but macOS was never asked (settings carried over to a new Mac, or
+    /// a reset privacy database): the command asks, at most once a minute, so a dial turned many ticks
+    /// doesn't fire a request per tick.
     private func enableOnCommand() async {
-        guard mode == .off, reason == "disabled" else { return }
-        app.settings.volumeEnabled = true
-        app.persistSettings()
-        if AudioCapture.status() == .undetermined { requestPermission() }
+        guard mode == .off else { return }
+        switch reason {
+        case "disabled":
+            app.settings.volumeEnabled = true
+            app.persistSettings()
+            if AudioCapture.status() == .undetermined { requestPermission() }
+        case "permissionNeeded":
+            if let last = lastPermissionAsk, Date().timeIntervalSince(last) < 60 { return }
+            lastPermissionAsk = Date()
+            requestPermission()
+        default:
+            return
+        }
         await refresh()
     }
 
@@ -791,6 +806,11 @@ final class VolumeController {
         lastChangeAt = Date()
         revision += 1
         let shown = level()
-        NativeVolumeHUD.show(percent: shown.percent, muted: shown.muted)
+        if mode == .software {
+            // macOS 26+ draws no overlay for an output without a volume of its own: draw ours.
+            VolumeBanner.shared.show(percent: shown.percent, muted: shown.muted, device: device?.name ?? "")
+        } else {
+            NativeVolumeHUD.show(percent: shown.percent, muted: shown.muted)
+        }
     }
 }

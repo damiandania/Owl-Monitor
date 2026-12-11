@@ -102,6 +102,14 @@ versions use [SemVer](https://semver.org/).
   colour extensions). All 14 test suites stay green. See `docs/ARCHITECTURE.md`.
 
 ### Fixed
+- **No volume banner on screen with the software volume.** macOS 27's Control Center ignores volume
+  overlay requests from other apps, so dial turns on an HDMI monitor showed nothing. Owl Monitor now
+  draws its own banner, like the system's: top right under the menu bar, Liquid Glass, the output's name
+  and a level bar, on the display under the pointer.
+- **The volume dial did nothing on a new Mac.** With the software volume already on (settings carried over)
+  but the System Audio Recording permission never asked, `volume up/down/set/mute` only stored the level
+  and answered `permissionNeeded`; nothing brought up macOS's prompt. Now such a command asks (at most once
+  a minute), so the first turn of the dial shows the prompt.
 - **The launch reply no longer reports a cap that didn't happen.** In auto heap mode `up` compared the heap
   against the framework's default (8 GB for Nuxt and Next) instead of the learned level, and said "capped from
   8 GB to fit 24 GB RAM" for an ordinary 4 GB start.

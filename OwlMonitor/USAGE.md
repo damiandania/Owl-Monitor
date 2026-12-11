@@ -98,8 +98,8 @@ owl-monitor stop <path> --force     # close everything Owl Monitor runs for the 
   `mode` is `hardware` (the output has a volume; the commands drive the real one), `software` (Owl Monitor applies it), or `off`
   (`active:false`, with `reason`: `disabled`, `permissionNeeded`, `permissionPrompt`, `permissionDenied`, `permissionUnknown`,
   `noOutput`, `sleeping`, `failed: …`). When inactive the commands change nothing (while waiting on the permission they keep the level you
-  asked for, and the engine starts at it once macOS allows). Every change draws macOS's own volume overlay. `volume on` may bring up macOS's System Audio
-  Recording prompt; if it was refused, allow Owl Monitor under System Settings › Privacy & Security. The software volume follows the
+  asked for, and the engine starts at it once macOS allows). Every change shows a volume banner (on the software volume, Owl Monitor's own, top right, because macOS doesn't draw one for an output with no volume). `volume on` — or any command while macOS was never asked —
+  brings up macOS's System Audio Recording prompt; if it was refused, allow Owl Monitor under System Settings › Privacy & Security. The software volume follows the
   default output (switching to headphones hands the volume to them), and is square-law (50 % is −12 dB).
   In `software` mode, `engine` is `playing` or `idle`. `idle` means paused: nothing else has played for 30 s, so the audio server
   stops keeping the Mac and the HDMI display awake for it. The first sound resumes it within milliseconds, with the tap still

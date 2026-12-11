@@ -153,6 +153,15 @@ with the decisions of PRs #3–#5.
 - **2026-10-15 — eqMac was inspected before building this.** It installs an Audio Server plug-in (a virtual device with its own volume and
   mute controls, root required), so the system's keys and overlay work natively and the app only forwards the level to the real output.
   That needs a driver install; a tap does not, at the price of the keys not reaching an output that has no volume control.
+- **2026-12-11 — On macOS 27 the software volume draws its own banner.** Control Center now draws the volume overlay (a banner
+  top right, under the menu bar) and drops `OSDManager` volume requests from other apps: its log says
+  `Ignore OSD request for: standardDiscreteVolume` (debug level, visible only with `log stream --level debug`). Every image code
+  1–30 was tried; none produced a banner. So in software mode `VolumeBanner` draws a look-alike in the same place: Liquid Glass,
+  the output's name, a speaker and a level bar, on the display under the pointer, fading 1.5 s after the last change. Hardware
+  mode still calls `NativeVolumeHUD` (harmless when ignored). volumeHUD, MuteHUD and Halo took the same route.
+- **2026-12-11 — A volume command asks for the permission when it was never asked.** Settings carried over to a new Mac kept the
+  software volume on, but the privacy database had no answer, so every dial turn answered `permissionNeeded` and nothing showed
+  macOS's prompt. A command now asks, at most once a minute.
 - **2026-10-21 — A start is retried with a growing delay, never in a tight loop.** Each attempt builds a tap that mutes the original output;
   retrying instantly after a failure (and reacting to every device-list change, including the ones creating our own aggregate causes) once
   churned the audio server until the sound was unusable. Failures retry after 2, 4, 8, 15, 30, 30 s and then wait for the audio setup to change

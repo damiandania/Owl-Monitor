@@ -53,7 +53,7 @@ struct VolumeSnapshot: Equatable, Sendable {
             let hint: String
             switch reason {
             case "disabled": hint = " — turn it on with: owl-monitor volume on"
-            case "permissionNeeded": hint = " — run: owl-monitor volume on (macOS will ask)"
+            case "permissionNeeded": hint = " — any volume command (or owl-monitor volume on) makes macOS ask"
             case "permissionDenied": hint = " — allow Owl Monitor under System Settings › Privacy & Security › System Audio Recording"
             case "deviceNotPlaying": hint = " — the output isn't playing audio: unplug and replug it (HDMI) or restart the audio service; it is re-checked on its own"
             case "audioServiceUnresponsive": hint = " — macOS's audio service isn't responding; restarting it (or the Mac) clears it"
