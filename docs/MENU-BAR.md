@@ -88,6 +88,10 @@ color scheme like the system's panels. Notes:
   so Escape (`cancelOperation`) closes it.
 
 Row proportions follow the system panel: 54 pt rows, a 32 pt rounded icon tile, a 14 pt medium title
-over a 12 pt secondary subtitle, a 32 pt round button on the right, and dividers across the row. The
-first section chooses which quota the item shows (Claude or GPT), the same switch as
-`owl-monitor quota show`.
+over a 12 pt secondary subtitle, a 32 pt round button on the right, and dividers across the row.
+Every project starts collapsed each time the panel opens. The footer is made of Control Center-style
+modules (14 pt corners, 8 % fill): Keep Awake (the toolbar cup's `SleepGuard`; a click lists the
+durations, the cup fills orange and the time left counts down) beside CPU/RAM bars that turn orange
+from 75 % and red from 90 %; the quota the item shows, as two choices with their reading (the chosen
+one lit and outlined in the accent colour, the same switch as `owl-monitor quota show`); then an
+Open Owl Monitor capsule and a round Quit button.

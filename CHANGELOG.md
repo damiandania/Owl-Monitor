@@ -13,9 +13,10 @@ versions use [SemVer](https://semver.org/).
   an external monitor was connected. Now, while any screen has no notch, the same information is one item
   in the menu bar. It shows a status ring per project in its state colour, then the quota, all in the
   system's black or white ink with no background of its own. A click drops down a Liquid Glass panel
-  through macOS 27's `NSStatusItemExpandedInterfaceDelegate`. The panel holds the quota choice
-  (Claude / GPT), one row per project with a round start/stop button, external servers, CPU/memory, and
-  Open Window / Quit. See `docs/MENU-BAR.md`.
+  through macOS 27's `NSStatusItemExpandedInterfaceDelegate`. The panel has one collapsed row per
+  project with a round start/stop button and the external servers, then a footer of Control Center-style
+  modules: Keep Awake, CPU/RAM, the menu-bar quota choice (Claude or GPT, with their readings), and
+  Open Owl Monitor / Quit. See `docs/MENU-BAR.md`.
 - **`engine` in `owl-monitor volume --json`:** `playing` or `idle` (paused because nothing plays) in
   software mode. The volume log is the `app.owlmonitor.volume` subsystem
   (`/usr/bin/log show --predicate 'subsystem == "app.owlmonitor.volume"' --info`).

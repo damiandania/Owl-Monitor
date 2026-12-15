@@ -3,29 +3,25 @@ import AppKit
 
 /// The controls panel opened from the menu-bar item (and from hovering the notch bar). Laid out like
 /// the system's own menu-bar panels: rows with a rounded icon tile, a bold title, a secondary
-/// subtitle and a round button on the right. Sections: which quota the item shows, one collapsible
-/// row per project (expand to start/stop its dev / worker / build / preview), external dev servers,
-/// a CPU/memory strip and the window/quit actions.
+/// subtitle and a round button on the right. One collapsible row per project (expand to start/stop its
+/// dev / worker / build / preview) and external dev servers, then a footer of Control Center-style
+/// modules: keep-awake, CPU/RAM, which quota the menu bar shows, and the window / quit actions.
 struct MenuBarView: View {
     @Environment(AppState.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Per-project expand override; absent → defaults to expanded when the project has something live.
+    /// Projects the user expanded in this opening of the panel; every project starts collapsed.
     @State private var expandedOverride: [Project.ID: Bool] = [:]
-    /// Mirrors `app.shownQuotaSource`, which is not observed, so the checkmark moves on tap.
+    /// Mirrors `app.shownQuotaSource`, which is not observed, so the picker moves on tap.
     @State private var shownQuota: QuotaSource = .claude
     @State private var serversHeight: CGFloat = 0
+    @Namespace private var quotaSelection
 
     private static let width: CGFloat = 340
     private static let maxServersHeight: CGFloat = 460
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionTitle("Quota in the Menu Bar")
-            quotaRow(.claude)
-            rowDivider
-            quotaRow(.gpt)
-
-            sectionTitle("Servers").padding(.top, 6)
+            sectionTitle("Servers")
             ScrollView {
                 serversSection
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { serversHeight = $0 }
@@ -35,7 +31,6 @@ struct MenuBarView: View {
             .frame(height: min(max(serversHeight, 1), Self.maxServersHeight))
 
             Divider().padding(.vertical, 4)
-            systemStrip
             footer
         }
         .padding(12)
@@ -44,47 +39,6 @@ struct MenuBarView: View {
     }
 
     // MARK: - Quota
-
-    private func quotaRow(_ source: QuotaSource) -> some View {
-        let selected = shownQuota == source
-        return Button {
-            shownQuota = source
-            app.showQuota(source)
-        } label: {
-            MenuRow {
-                quotaTile(source)
-            } title: {
-                Text(source == .claude ? "Claude" : "GPT")
-            } subtitle: {
-                Text(quotaSubtitle(source))
-            } trailing: {
-                Image(systemName: selected ? "checkmark" : "circle")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(selected ? .white : .secondary.opacity(0.5))
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(selected ? Color.accentColor : Color.primary.opacity(0.08)))
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(source == .claude ? "Show Claude quota in the menu bar" : "Show GPT quota in the menu bar")
-    }
-
-    @ViewBuilder private func quotaTile(_ source: QuotaSource) -> some View {
-        switch source {
-        case .claude:
-            IconTile(background: Color.claudeCoral.opacity(0.18)) {
-                Image("ClaudeLogo").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 18, height: 18).foregroundStyle(Color.claudeCoral)
-            }
-        case .gpt:
-            IconTile(background: .white) {
-                Image(nsImage: ChatGPTBrand.menuBarGlyph).renderingMode(.template)
-                    .resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 18, height: 18).foregroundStyle(.black)
-            }
-        }
-    }
 
     private func quotaSubtitle(_ source: QuotaSource) -> String {
         func left(_ used: Int) -> String { "\(max(0, min(100, 100 - used)))%" }
@@ -149,8 +103,7 @@ struct MenuBarView: View {
 
     @ViewBuilder private func projectRow(_ project: Project) -> some View {
         let controls = app.runControls(for: project)
-        let live = controls.contains { $0.isLive }
-        let isOpen = expandedOverride[project.id] ?? live
+        let isOpen = expandedOverride[project.id] ?? false
         let agg = aggregate(controls)
         let primary = controls.first { $0.kind == "dev" } ?? controls.first
 
@@ -209,35 +162,140 @@ struct MenuBarView: View {
         return (.secondary, "Idle")
     }
 
-    // MARK: - System & footer
+    // MARK: - Footer
 
-    private var systemStrip: some View {
-        let s = app.systemSampler
-        return HStack(spacing: 14) {
-            meter("CPU", value: s.systemCPU)
-            meter("Memory", value: s.systemMemPercent)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func meter(_ title: LocalizedStringKey, value: Double) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            ProgressView(value: min(max(value, 0), 100), total: 100).controlSize(.small)
-            Text(String(format: "%.0f%%", value)).font(.caption.monospacedDigit())
-        }
-    }
-
+    /// Control Center-style modules: keep-awake and the machine side by side, the menu-bar quota as two
+    /// choices, then open / quit.
     private var footer: some View {
-        HStack {
-            Button("Open Window") { app.bringMainWindowToFront() }
-            Spacer()
-            Button("Quit") { NSApp.terminate(nil) }.foregroundStyle(.secondary)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                KeepAwakeTile()
+                machineTile
+            }
+            quotaChoice
+            actionBar
         }
-        .buttonStyle(.borderless)
-        .font(.callout)
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+    }
+
+    private var machineTile: some View {
+        let s = app.systemSampler
+        let gb = 1_073_741_824.0
+        return VStack(alignment: .leading, spacing: 9) {
+            usageBar("CPU", percent: s.systemCPU)
+            usageBar("RAM", percent: s.systemMemPercent)
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .background(PanelTile.shape.fill(PanelTile.fill))
+        .help(String(format: "CPU %.0f%% · Memory %.1f of %.0f GB in use",
+                     s.systemCPU, s.systemMemUsed / gb, s.totalMem / gb))
+    }
+
+    /// A labelled usage bar; it turns orange from 75 % and red from 90 %.
+    private func usageBar(_ title: String, percent: Double) -> some View {
+        let value = min(max(percent, 0), 100)
+        let tint: Color = value >= 90 ? .red : value >= 75 ? .orange : .primary
+        return HStack(spacing: 7) {
+            Text(verbatim: title)
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: 24, alignment: .leading)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.12))
+                    Capsule().fill(tint.opacity(0.85)).frame(width: max(4, geo.size.width * value / 100))
+                }
+            }
+            .frame(height: 5)
+            Text(verbatim: String(format: "%.0f%%", value))
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .frame(width: 30, alignment: .trailing)
+        }
+    }
+
+    /// Which quota the menu-bar item shows: two side-by-side choices with their reading; the chosen one
+    /// is lit and outlined in the accent colour.
+    private var quotaChoice: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Quota in the Menu Bar")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .padding(.leading, 6)
+            HStack(spacing: 4) {
+                quotaOption(.claude)
+                quotaOption(.gpt)
+            }
+        }
+        .padding(.top, 8)
+        .padding([.horizontal, .bottom], 4)
+        .background(PanelTile.shape.fill(PanelTile.fill))
+    }
+
+    private func quotaOption(_ source: QuotaSource) -> some View {
+        let selected = shownQuota == source
+        return Button {
+            withAnimation(.snappy(duration: 0.22)) { shownQuota = source }
+            app.showQuota(source)
+        } label: {
+            HStack(spacing: 8) {
+                quotaLogo(source)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: source == .claude ? "Claude" : "GPT")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(quotaSubtitle(source))
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.14))
+                        .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        .matchedGeometryEffect(id: "selection", in: quotaSelection)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(source == .claude ? "Show Claude quota in the menu bar" : "Show GPT quota in the menu bar")
+    }
+
+    @ViewBuilder private func quotaLogo(_ source: QuotaSource) -> some View {
+        switch source {
+        case .claude:
+            Image("ClaudeLogo").renderingMode(.template).resizable().scaledToFit()
+                .frame(width: 14, height: 14).foregroundStyle(Color.claudeCoral)
+                .frame(width: 24, height: 24)
+                .background(Color.claudeCoral.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        case .gpt:
+            Image(nsImage: ChatGPTBrand.menuBarGlyph).renderingMode(.template)
+                .resizable().interpolation(.high).scaledToFit()
+                .frame(width: 14, height: 14).foregroundStyle(.black)
+                .frame(width: 24, height: 24)
+                .background(.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            Button { app.bringMainWindowToFront() } label: {
+                Label("Open Owl Monitor", systemImage: "macwindow")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(PanelButtonStyle(shape: Capsule()))
+            Button { NSApp.terminate(nil) } label: {
+                Image(systemName: "power")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(PanelButtonStyle(shape: Circle()))
+            .help("Quit Owl Monitor")
+        }
+        .padding(.top, 2)
     }
 
     private func sectionTitle(_ title: LocalizedStringKey) -> some View {
@@ -254,6 +312,100 @@ struct MenuBarView: View {
         if s < 60 { return "\(s)s" }
         if s < 3600 { return "\(s / 60)m \(s % 60)s" }
         return "\(s / 3600)h \((s % 3600) / 60)m"
+    }
+}
+
+/// The footer's module fill and shape, shared by every module.
+private enum PanelTile {
+    static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    static let fill = Color.primary.opacity(0.08)
+}
+
+/// A filled button that brightens on hover and press.
+private struct PanelButtonStyle<S: Shape>: ButtonStyle {
+    let shape: S
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration, shape: shape)
+    }
+
+    private struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        let shape: S
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(.primary)
+                .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.22 : hovering ? 0.15 : 0.08)))
+                .contentShape(shape)
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+        }
+    }
+}
+
+/// The keep-awake module (the same `SleepGuard` as the window's toolbar cup and `owl-monitor awake`):
+/// a click lists the durations; while on, the cup fills orange and the time left counts down.
+private struct KeepAwakeTile: View {
+    @Environment(AppState.self) private var app
+    @State private var hovering = false
+
+    private static let durations: [(label: LocalizedStringKey, seconds: TimeInterval?)] = [
+        ("15 Minutes", 15 * 60), ("30 Minutes", 30 * 60), ("1 Hour", 60 * 60),
+        ("2 Hours", 2 * 60 * 60), ("Indefinitely", nil),
+    ]
+
+    var body: some View {
+        let guardian = app.sleepGuard
+        let active = guardian.isActive
+        Menu {
+            if active {
+                Button("Turn Off", role: .destructive) { guardian.disable() }
+                Divider()
+            }
+            ForEach(Self.durations.indices, id: \.self) { i in
+                Button(Self.durations[i].label) { guardian.enable(for: Self.durations[i].seconds) }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(active ? Color.white : Color.primary)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(active ? Color.orange : Color.primary.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Keep Awake").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    if active {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(verbatim: Self.status(until: guardian.activeUntil, now: context.date))
+                                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Text("Off").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            .background(PanelTile.shape.fill(Color.primary.opacity(hovering ? 0.13 : 0.08)))
+            .contentShape(PanelTile.shape)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .help(active ? "Keep Awake is ON — the Mac won't sleep or dim its display"
+                     : "Keep the Mac from sleeping or dimming its display")
+    }
+
+    /// "1h 20m left", "12m left", "45s left", or "Until turned off".
+    static func status(until: Date?, now: Date) -> String {
+        guard let until else { return String(localized: "Until turned off") }
+        let s = max(0, Int(until.timeIntervalSince(now)))
+        let time = s >= 3600 ? "\(s / 3600)h \((s % 3600) / 60)m" : s >= 60 ? "\(s / 60)m" : "\(s)s"
+        return String(localized: "\(time) left")
     }
 }
 
