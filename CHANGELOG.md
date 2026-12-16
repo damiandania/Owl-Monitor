@@ -6,6 +6,12 @@ versions use [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Servers come back after a quit or a build.** Quitting Owl Monitor (an update, a reinstall, a
+  restart of the Mac) used to leave every server Idle on the next launch. Now the dev servers,
+  previews and workers that were running when it quit start again on launch. A build used to leave its
+  project's dev server stopped; now it starts again when the build ends, along with any servers the
+  build paused for RAM. Each comes back on the port it had, and a stopped and restarted server keeps
+  its port too, instead of taking the first free one from 3000.
 - **`--no-launch` for any CLI command.** If the app isn't running, the command exits 3 ("Owl Monitor isn't
   running") instead of starting it. Clients that poll (the Stream Dock plugin's status, keep-awake and quota
   polls) pass it, so quitting the app keeps it quit. Before, the next poll reopened it within 3 s.
@@ -103,6 +109,10 @@ versions use [SemVer](https://semver.org/).
   colour extensions). All 14 test suites stay green. See `docs/ARCHITECTURE.md`.
 
 ### Fixed
+- **Keep Awake could not be turned on from the notch panel.** Its durations were a pop-up menu: inside
+  the notch's popover the first click only woke the menu, and a choice closed the popover before it was
+  applied. The durations are now buttons that open under the module (15m, 30m, 1h, 2h, ∞, and Off while
+  it is on), in the notch panel and the menu-bar panel alike.
 - **No volume banner on screen with the software volume.** macOS 27's Control Center ignores volume
   overlay requests from other apps, so dial turns on an HDMI monitor showed nothing. Owl Monitor now
   draws its own banner, like the system's: top right under the menu bar, Liquid Glass, the output's name

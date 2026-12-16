@@ -103,8 +103,11 @@ project's server can starve the build on a small machine) and relaunches them af
 reports memory pressure (warning or critical) or the free RAM (total − active − wired − compressed) is below
 the build's heap + 2 GB. On a 24 GB Mac with room, the build runs **beside** the other servers, and only a
 build that paused them (`AppState.buildsHoldingRAM`) makes other projects' launches wait (`buildHoldsRAM` in
-`status --json`). This project's own server is always stopped for its build. When it pauses them, the build relaunches them — deferred via a Task with
-a short settle delay so it doesn't race the just-paused sessions' state transitions. This frees RAM:
+`status --json`). This project's own dev server or preview is always stopped for its build. When the build
+ends (passed or failed) it starts again whatever it stopped — its own dev server or preview and the servers it
+paused (`AppState.resumeAfterBuild`) — deferred via a Task with a short settle delay so it doesn't race the
+just-stopped sessions' state transitions, and skipping a project that already runs something by then. Each
+comes back on the port it had; while the build runs, those ports are kept out of other launches' reach. This frees RAM:
 on a RAM-starved Mac, a build running alongside a multi-GB dev server gets **SIGKILLed by the kernel**
 before V8 reaches its own limit — which fails the build *and* defeats the autoscaler, because a
 kernel SIGKILL is not a clean V8 OOM. With the servers paused the build gets the RAM, so a genuine

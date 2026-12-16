@@ -30,6 +30,18 @@ with the decisions of PRs #3–#5.
   :3000; an fd-table walk couldn't see other users' processes or IPv6-only listeners.
 - **2026-10-13 — `purge` and `--optimize-for-size` were removed.** `purge` needs root (a silent no-op for an
   app); V8 flags other than `--max-old-space-size` are rejected in `NODE_OPTIONS` and make Node exit at once.
+- **2026-12-16 — What a quit or a build stops comes back.** Quitting reaps every tree (nothing may outlive the
+  app holding a port), which also took down the servers you were using: an update, a reinstall or a plain
+  quit left them Idle. Now `shutdown` saves the live dev servers, previews and workers to
+  `running-servers.json` and the next launch starts them again (after the orphan sweep, so a crash's
+  recovery and this never start one twice); a build is never re-run. Likewise a build used to leave its own
+  project's dev server or preview Stopped; it now starts again, with the servers it paused for RAM, once
+  the build ends, passed or failed. A dev server or preview is skipped if its project already runs
+  something by then: starting it would stop what you started by hand. Each comes back on the port it had:
+  the port is saved with it, held out of other launches' reach while it's stopped (`portsHeldForRestore`,
+  part of `reservedPorts`), and tried first (`DevSession.prefer(port:)`) — used only if it's still free.
+  A plain stop/start keeps its port the same way; before, a new session forgot it and took the first free
+  port from 3000, so servers swapped ports after every quit.
 
 ## Memory
 

@@ -132,6 +132,13 @@ final class DevSession {
     /// framework's own single-step port fallback does. Passed by `AppState` at launch time; internal
     /// auto-restarts/recycles omit it and rely on the OS-level check in `firstFreePort` instead, since
     /// by then any colliding sibling is either already bound (and so visible to that check) or gone.
+    /// The port to try first when this session has none of its own yet: the one the project's server
+    /// had before it was stopped (by a build, by a quit). Same rule as a remembered port — used only
+    /// while it's still free. An explicit `project.port` still wins.
+    func prefer(port: Int?) {
+        if lastKnownPort == nil { lastKnownPort = port }
+    }
+
     func start(memoryGB: Int, reservedPorts: Set<Int> = []) {
         guard !state.isActive else { return }
         state = .launching

@@ -87,7 +87,9 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
   Owl Monitor, so a server launching right now can't look orphaned), reads each one's tag and skips
   the `<id>:<kind>` pairs that have a live runner. A root whose environment macOS hides is identified
   by its **session** instead. `AppState.sweepOrphans(recover:)` runs it at launch — reaping *and
-  relaunching* what was running — and every 30 s after (reaping only). It's cheap by design: one
+  relaunching* what was running — and every 30 s after (reaping only). A normal quit leaves no orphans:
+  `shutdown` saves the live servers to `running-servers.json` and `restoreServersFromLastQuit`
+  (`AppState+Restore.swift`) starts them on the next launch. It's cheap by design: one
   process-table pass per scan, one answer per session, each process's own tag read once per lifetime
   and cached by (pid, start time); only verdicts read from the root's own environment are cached,
   since a tagged process can join a session later.

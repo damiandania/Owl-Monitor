@@ -16,6 +16,14 @@ final class AppState {
     /// Builds running that paused the other projects' dev servers for RAM (`MemoryGuard.shouldPauseServersForBuild`).
     /// Only these hold back other projects' launches; a build on a roomy Mac runs beside them.
     var buildsHoldingRAM: Set<Project.ID> = []
+    /// Servers a running build stopped and will start again when it's done (see `resumeAfterBuild`);
+    /// saved with the live ones if the app quits mid-build.
+    @ObservationIgnored var serversAwaitingBuild: [RestorableServer] = []
+    /// Ports kept free for servers that will start again (after a build, after a quit), so another
+    /// project launched meanwhile doesn't take them. Released as each one starts.
+    @ObservationIgnored var portsHeldForRestore: [Project.ID: Int] = [:]
+    /// What was running when the app last quit, reopened on the next launch.
+    @ObservationIgnored let runningServersStore = JSONFileStore<[RestorableServer]>(filename: "running-servers.json", version: 1)
     /// One long-running background worker per project, keyed by project id.
     var workers: [Project.ID: WorkerRunner] = [:]
     /// One production-build preview server per project — a DevSession running the project's preview
@@ -140,6 +148,7 @@ final class AppState {
             ShellEnvironment.prefetch()
             self?.volume.start()
             self?.sweepOrphans(recover: true)
+            self?.restoreServersFromLastQuit()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard let self else { return }
@@ -304,11 +313,15 @@ final class AppState {
 
     /// Launch (or no-op if already running) the supervised server for `project`, and select its
     /// tab in the global terminal. Idempotent; other projects' servers are left alone.
-    func launch(_ project: Project) {
+    /// `port` — the port to try first (a server coming back after a build or a quit); by default the
+    /// port this project's previous dev server had, so a stop/start doesn't drift to another one.
+    func launch(_ project: Project, port: Int? = nil) {
         selectedTerminalID = "s:\(project.id)"
         if let existing = sessions[project.id], existing.state.isActive { return }
+        let previousPort = port ?? sessions[project.id]?.effectivePort
         stopSiblings(of: "dev", for: project)   // only one of dev/build/preview runs per project
         let session = DevSession(project: project)
+        session.prefer(port: previousPort)
         session.onEvent = { [weak self] event in
             self?.route(NotificationPolicy.make(from: event, projectID: project.id))
         }
@@ -331,8 +344,9 @@ final class AppState {
     /// `DevSession.start(memoryGB:reservedPorts:)`.
     private func reservedPorts(excluding projectID: Project.ID) -> Set<Int> {
         let active = Array(sessions.values) + Array(previews.values)
-        return Set(active.filter { $0.project.id != projectID && $0.state.isActive }
-                          .compactMap(\.effectivePort))
+        let live = active.filter { $0.project.id != projectID && $0.state.isActive }.compactMap(\.effectivePort)
+        let held = portsHeldForRestore.filter { $0.key != projectID }.values
+        return Set(live).union(held)
     }
 
     /// Warn — never block (per the user's chosen behaviour) — when starting a process that will
@@ -510,6 +524,7 @@ final class AppState {
     /// `reapLeftovers` covers it.
     func shutdown() {
         ipcServer.stop()
+        saveServersForNextLaunch()   // before the trees are reaped, while their state still reads live
         sleepGuard.disable()
         volume.shutdown()   // destroys the audio tap, handing the output straight back
         let leaders = (sessions.values.map(\.pid) + builds.values.map(\.pid)
@@ -567,12 +582,14 @@ final class AppState {
 
     /// Launch (or no-op) the production-build preview for `project` — a DevSession running the
     /// preview command, with the build heap (it serves the build). Idempotent; selects its tab.
-    func startPreview(_ project: Project) {
+    func startPreview(_ project: Project, port: Int? = nil) {
         guard let cmd = project.previewCommand else { return }
         selectedTerminalID = "p:\(project.id)"
         if let existing = previews[project.id], existing.state.isActive { return }
+        let previousPort = port ?? previews[project.id]?.effectivePort
         stopSiblings(of: "preview", for: project)   // only one of dev/build/preview runs per project
         let preview = DevSession(project: project, commandOverride: cmd)
+        preview.prefer(port: previousPort)
         previews[project.id] = preview
         preview.onLaunchMeasured = { [weak self] s, url in
             self?.recordLaunch(s, urlAt: url, preview: true, for: project.id)

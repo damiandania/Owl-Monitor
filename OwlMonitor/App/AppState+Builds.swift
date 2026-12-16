@@ -5,7 +5,7 @@ import Foundation
 /// named steps; each step is one helper below.
 extension AppState {
 
-    /// Build a project, **pausing its dev server while the build runs** to free RAM (relaunched
+    /// Build a project, **stopping its dev server or preview while the build runs** (started again
     /// after), adding a build tab to the global terminal and selecting it.
     func runBuild(_ project: Project) {
         guard builds[project.id]?.isRunning != true else { return }
@@ -36,25 +36,29 @@ extension AppState {
             return existing
         }
 
-        // Only one of dev/build/preview runs per project — stop this project's dev/preview (they stay
-        // Stopped, not relaunched). OTHER projects' servers are paused for RAM and relaunched — but only when
-        // RAM is short (always on a small Mac); on a roomy one the build runs beside them.
+        // Only one of dev/build/preview runs per project — stop this project's dev/preview, and start it
+        // again once the build is done. OTHER projects' servers are paused for RAM and relaunched too — but
+        // only when RAM is short (always on a small Mac); on a roomy one the build runs beside them.
+        let live = liveServers   // with their ports, read before anything is stopped
+        var resume = live.filter { $0.projectID == project.id && $0.kind != .worker }
         stopSiblings(of: "build", for: project)
         let holdRAM = MemoryGuard.shouldPauseServersForBuild(
             systemGB: systemRAMGB, buildHeapGB: effectiveBuildMemoryGB(for: project),
             memUsed: systemSampler.systemMemUsed, memTotal: systemSampler.totalMem,
             memoryLevel: Int(dm_memory_pressure_level()))
-        var pausedServerIDs: [Project.ID] = []
         if holdRAM {
             buildsHoldingRAM.insert(project.id)
-            pausedServerIDs = pauseActiveServersForBuild(buildName: project.name, excluding: project.id)
+            let paused = Set(pauseActiveServersForBuild(buildName: project.name, excluding: project.id))
+            resume += live.filter { $0.kind == .dev && paused.contains($0.projectID) }
         } else {
             let freeGB = max(0, systemSampler.totalMem - systemSampler.systemMemUsed) / 1_073_741_824
             AppLog.shared.event(String(format: "Build %@: %.1f GB free — the other servers keep running", project.name, freeGB))
         }
+        serversAwaitingBuild += resume
+        holdPorts(for: resume)   // nothing launched during the build takes them
         defer {
             buildsHoldingRAM.remove(project.id)
-            relaunchPausedServers(pausedServerIDs)
+            resumeAfterBuild(resume, buildName: project.name)
         }
 
         // RAM relief for the build — the whole point of this app on small Macs. (1) the other
@@ -89,19 +93,6 @@ extension AppState {
             AppLog.shared.event("Build \(buildName): paused \(ids.count) dev server(s) to free RAM")
         }
         return ids
-    }
-
-    /// Relaunch the servers paused for a build, deferred with a short settle delay and re-read from
-    /// the store, so it doesn't race the just-paused sessions' state transitions (which left one Idle).
-    private func relaunchPausedServers(_ ids: [Project.ID]) {
-        guard !ids.isEmpty else { return }
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard let self else { return }
-            for id in ids where self.sessions[id]?.state.isActive != true {
-                if let p = self.projects.first(where: { $0.id == id }) { self.launch(p) }
-            }
-        }
     }
 
     /// Keep relieving memory pressure while a build runs: every 5s, if the machine is tight,

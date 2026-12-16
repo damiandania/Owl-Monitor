@@ -14,6 +14,8 @@ struct MenuBarView: View {
     /// Mirrors `app.shownQuotaSource`, which is not observed, so the picker moves on tap.
     @State private var shownQuota: QuotaSource = .claude
     @State private var serversHeight: CGFloat = 0
+    /// Keep Awake's durations are showing under its module.
+    @State private var awakeChoicesShown = false
     @Namespace private var quotaSelection
 
     private static let width: CGFloat = 340
@@ -169,8 +171,12 @@ struct MenuBarView: View {
     private var footer: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                KeepAwakeTile()
+                KeepAwakeTile(choicesShown: $awakeChoicesShown)
                 machineTile
+            }
+            if awakeChoicesShown {
+                KeepAwakeChoices { withAnimation(.snappy(duration: 0.22)) { awakeChoicesShown = false } }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
             quotaChoice
             actionBar
@@ -345,27 +351,18 @@ private struct PanelButtonStyle<S: Shape>: ButtonStyle {
 }
 
 /// The keep-awake module (the same `SleepGuard` as the window's toolbar cup and `owl-monitor awake`):
-/// a click lists the durations; while on, the cup fills orange and the time left counts down.
+/// a click shows the durations under it (`KeepAwakeChoices`); while on, the cup fills orange and the
+/// time left counts down.
 private struct KeepAwakeTile: View {
     @Environment(AppState.self) private var app
+    @Binding var choicesShown: Bool
     @State private var hovering = false
-
-    private static let durations: [(label: LocalizedStringKey, seconds: TimeInterval?)] = [
-        ("15 Minutes", 15 * 60), ("30 Minutes", 30 * 60), ("1 Hour", 60 * 60),
-        ("2 Hours", 2 * 60 * 60), ("Indefinitely", nil),
-    ]
 
     var body: some View {
         let guardian = app.sleepGuard
         let active = guardian.isActive
-        Menu {
-            if active {
-                Button("Turn Off", role: .destructive) { guardian.disable() }
-                Divider()
-            }
-            ForEach(Self.durations.indices, id: \.self) { i in
-                Button(Self.durations[i].label) { guardian.enable(for: Self.durations[i].seconds) }
-            }
+        Button {
+            withAnimation(.snappy(duration: 0.22)) { choicesShown.toggle() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
@@ -388,11 +385,9 @@ private struct KeepAwakeTile: View {
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(PanelTile.shape.fill(Color.primary.opacity(hovering ? 0.13 : 0.08)))
+            .background(PanelTile.shape.fill(Color.primary.opacity(hovering || choicesShown ? 0.13 : 0.08)))
             .contentShape(PanelTile.shape)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
@@ -404,8 +399,55 @@ private struct KeepAwakeTile: View {
     static func status(until: Date?, now: Date) -> String {
         guard let until else { return String(localized: "Until turned off") }
         let s = max(0, Int(until.timeIntervalSince(now)))
-        let time = s >= 3600 ? "\(s / 3600)h \((s % 3600) / 60)m" : s >= 60 ? "\(s / 60)m" : "\(s)s"
+        let m = (s + 59) / 60       // rounded up: 15 minutes reads "15m" until a minute has passed
+        let time = m >= 60 ? "\(m / 60)h \(m % 60)m" : s >= 60 ? "\(m)m" : "\(s)s"
         return String(localized: "\(time) left")
+    }
+}
+
+/// Keep Awake's durations, laid out under its module. Buttons in the panel itself, not a pop-up menu:
+/// inside the notch's popover a menu's own window swallowed the first click and lost the choice (the
+/// popover closed while the menu was open).
+private struct KeepAwakeChoices: View {
+    @Environment(AppState.self) private var app
+    let done: () -> Void
+
+    private static let durations: [(label: String, help: LocalizedStringKey, seconds: TimeInterval?)] = [
+        ("15m", "15 minutes", 15 * 60), ("30m", "30 minutes", 30 * 60), ("1h", "1 hour", 60 * 60),
+        ("2h", "2 hours", 2 * 60 * 60), ("∞", "Until turned off", nil),
+    ]
+
+    var body: some View {
+        let guardian = app.sleepGuard
+        HStack(spacing: 4) {
+            ForEach(Self.durations.indices, id: \.self) { i in
+                let option = Self.durations[i]
+                Button {
+                    guardian.enable(for: option.seconds)
+                    done()
+                } label: {
+                    Text(verbatim: option.label)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .buttonStyle(PanelButtonStyle(shape: Capsule()))
+                .help(option.help)
+            }
+            if guardian.isActive {
+                Button {
+                    guardian.disable()
+                    done()
+                } label: {
+                    Text("Off")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .buttonStyle(PanelButtonStyle(shape: Capsule()))
+                .help("Let the Mac sleep again")
+            }
+        }
+        .padding(4)
+        .background(PanelTile.shape.fill(PanelTile.fill))
     }
 }
 
