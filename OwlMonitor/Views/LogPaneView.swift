@@ -31,61 +31,74 @@ struct LogPaneView: View {
         }
     }
 
-    var body: some View {
-        let textColor = dark ? Color(white: 0.85) : Color(white: 0.18)
-        let bgColor = dark ? Color(white: 0.08) : Color(white: 0.98)
-        let inputText = dark ? Color.white : Color.black
-        let inputBg = dark ? Color(white: 0.12) : Color(white: 0.94)
-        let border = (dark ? Color.white : Color.black).opacity(0.08)
+    /// Text, page and bar colours. The "app" theme uses the system's own text-view colours, so it
+    /// reads like any other macOS text view; "dark" and "light" are fixed terminal palettes.
+    private var palette: (text: Color, background: Color, bar: Color) {
+        switch terminalTheme {
+        case "light": return (Color(white: 0.18), Color(white: 0.98), Color(white: 0.94))
+        case "dark":  return (Color(white: 0.85), Color(white: 0.08), Color(white: 0.12))
+        default:
+            return (Color(nsColor: .textColor), Color(nsColor: .textBackgroundColor),
+                    Color(nsColor: .windowBackgroundColor))
+        }
+    }
 
+    var body: some View {
+        let palette = palette
+        let border = (dark ? Color.white : Color.black).opacity(0.08)
         let shown = visibleLines
 
         VStack(spacing: 0) {
-            // Search + copy strip. Filtering matches the ANSI-stripped text; the copy button puts the
+            // Filter + copy strip. Filtering matches the ANSI-stripped text; the copy button puts the
             // currently shown lines (so a filtered view copies just the matches) on the clipboard.
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
-                TextField("Filter log", text: $search)
-                    .textFieldStyle(.plain)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(inputText)
+            HStack(spacing: 8) {
+                TextField("Filter Log", text: $search, prompt: Text("Filter Log"))
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.caption.monospaced())
+                    .onExitCommand { search = "" }   // Esc clears, like a search field
                 if !search.isEmpty {
                     // No rolling digits here on purpose: the counter tracks a live log that can emit
                     // hundreds of lines a second, so it would never stop moving.
-                    Text("\(shown.count)/\(lines.count)").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(shown.count)/\(lines.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                         .transition(.pop(reduceMotion: reduceMotion))
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .transition(.pop(reduceMotion: reduceMotion))
+                    Button { search = "" } label: {
+                        Label("Clear Filter", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Clear the filter")
+                    .transition(.pop(reduceMotion: reduceMotion))
                 }
                 copyButton(shown)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(inputBg)
+            .background(palette.bar)
             .animation(Motion.state(reduceMotion), value: search.isEmpty)
             Divider()
 
             // AppKit-backed so a click-drag can select across MANY lines (a stack of SwiftUI `Text`s
             // can only select within one row) and so chatty output stays smooth on large logs.
-            TerminalTextView(lines: shown, textColor: textColor, background: bgColor)
+            TerminalTextView(lines: shown, textColor: palette.text, background: palette.background)
 
             if let footer {
                 Divider()
                 footer
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
-                    .background(inputBg)
+                    .background(palette.bar)
             } else if let placeholder = inputPlaceholder, let onSubmit {
                 Divider()
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                     TextField(placeholder, text: $input)
                         .textFieldStyle(.plain)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(inputText)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(palette.text)
                         .onSubmit {
                             guard !input.isEmpty else { return }
                             onSubmit(input)
@@ -94,32 +107,30 @@ struct LogPaneView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(inputBg)
+                .background(palette.bar)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(border))
+        // Nested in the terminal card: corners concentric with the card's.
+        .clipShape(.cardInset)
+        .overlay(ConcentricRectangle.cardInset.stroke(border, lineWidth: 1))
         .environment(\.colorScheme, dark ? .dark : .light)
     }
 
-    /// Copy-all button: turns into a green checkmark + "Copied" for a beat, popping once as it does,
-    /// so the click registers. (It used to stay blown up to 115 % the whole time — a success is
-    /// confirmed by a brief pop that settles, not by a held enlargement.)
+    /// Copy-all button: its symbol morphs into a green checkmark for a beat, popping once as it
+    /// does, so the click registers; VoiceOver hears "Copied".
     @ViewBuilder private func copyButton(_ shown: [String]) -> some View {
         Button { copyAll(shown) } label: {
-            HStack(spacing: 3) {
+            Label {
+                Text(copied ? "Copied" : "Copy Log")
+            } icon: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .contentTransition(.symbolEffect(.replace))
-                if copied {
-                    Text("Copied").font(.caption2.weight(.medium))
-                        .transition(.rise(reduceMotion: reduceMotion))
-                }
+                    .foregroundStyle(copied ? Color.green : Color.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(copied ? Color.green : Color.secondary)
+            .labelStyle(.iconOnly)
             .pop(when: copied)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .help(search.isEmpty ? "Copy the whole log to the clipboard"
                              : "Copy the filtered log to the clipboard")
         .disabled(shown.isEmpty)
@@ -182,7 +193,7 @@ private struct TerminalTextView: NSViewRepresentable {
         context.coordinator.apply(lines: lines, textColor: NSColor(textColor), background: NSColor(background))
     }
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         weak var scroll: NSScrollView?
         weak var textView: NSTextView?
 

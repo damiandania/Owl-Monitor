@@ -1,24 +1,38 @@
 import SwiftUI
-import AppKit
+
+/// Geometry shared by the detail pane's cards and the surfaces nested in them.
+enum CardMetrics {
+    /// Outer corner radius of a card. With `padding` it makes the nested surfaces' radius exactly
+    /// 24 − 16 = 8, so inner corners are concentric with the card's (HIG: concentric corners).
+    static let cornerRadius: CGFloat = 24
+    static let padding: CGFloat = 16
+}
 
 extension View {
-    /// Inset rounded "card" surface used across the detail pane — the modal/System-Settings look
-    /// (control-tinted fill on the window-tinted base, soft shadow).
+    /// The detail pane's content container (Dashboard, Activity, Terminal): a standard quaternary
+    /// fill in a continuous rounded rectangle. Content, not a control — so no Liquid Glass, and the
+    /// card declares itself the container shape so a `ConcentricRectangle` inside it (the log pane,
+    /// a command box) follows its corners.
     ///
-    /// The shadow belongs to the BACKGROUND SHAPE, not the card. Applied to the whole card (as it
-    /// used to be), SwiftUI derives it from the alpha of everything inside — every glyph and icon —
-    /// so any change to the content re-rasterized the card on the CPU and re-ran a Gaussian blur over
-    /// it. These cards hold a once-a-second "Running for" timer, meters resampled every 2 s and a
-    /// streaming log, which kept the app near 18 % CPU while idle. Cast by the static shape, the
-    /// shadow is computed once and content updates never touch it; visually it's the same.
+    /// No shadow, on purpose. A shadow on the whole card is derived from the alpha of everything
+    /// inside it — every glyph and icon — so each content change re-rasterised the card on the CPU
+    /// and re-ran a Gaussian blur over it. These cards hold a once-a-second "Running for" timer,
+    /// meters resampled every 2 s and a streaming log, which kept the app near 18 % CPU while idle.
+    /// A flat, static fill is computed once; content updates never touch it.
     func dmCard() -> some View {
-        self
+        let shape = RoundedRectangle(cornerRadius: CardMetrics.cornerRadius, style: .continuous)
+        return self
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-                    .shadow(color: .black.opacity(0.06), radius: 4, y: 1)
-            }
+            .padding(CardMetrics.padding)
+            .background(.fill.quaternary, in: shape)
+            .containerShape(shape)
+    }
+}
+
+extension Shape where Self == ConcentricRectangle {
+    /// A surface nested in a `dmCard` (log pane, command box): concentric with the card's corners,
+    /// never tighter than 8 pt where it sits away from them.
+    static var cardInset: ConcentricRectangle {
+        ConcentricRectangle(corners: .concentric(minimum: .fixed(8)), isUniform: true)
     }
 }

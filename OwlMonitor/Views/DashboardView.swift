@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 
 /// Per-project header card: identity and the live server status/run control in one compact row.
-/// Open/Code and Build live in the window toolbar now (see `ProjectOpenGroup` / `ProjectBuildButton`);
-/// Activity and the terminal are global (see ActivityView / GlobalTerminalView).
+/// Open in Browser / Editor / Finder live in the window toolbar (see `ProjectOpenGroup`); Activity
+/// and the terminal are global (see ActivityView / GlobalTerminalView).
 struct DashboardView: View {
     @Environment(AppState.self) private var app
     let project: Project
@@ -19,11 +19,13 @@ struct DashboardView: View {
                 UncommittedDiffStat(project: project)
                 Spacer()
             }
-            // One play/stop pill per run-control the project has — dev, worker, build, preview, … —
+            // One play/stop button per run-control the project has — dev, worker, build, preview, … —
             // all from AppState.runControls(for:), so a new process type appears here automatically.
+            // The dev server is the card's primary action, so it alone is prominent.
             HStack(spacing: 10) {
                 ForEach(app.runControls(for: project)) { control in
-                    RunControlButton(title: control.title, status: control.status, onToggle: control.onToggle)
+                    RunControlButton(title: control.title, status: control.status,
+                                     prominent: control.kind == "dev", onToggle: control.onToggle)
                 }
                 Spacer(minLength: 0)
             }
@@ -41,9 +43,8 @@ struct DashboardView: View {
     private var activeSession: DevSession? { app.activeSession(for: project) }
 }
 
-/// Group 1 of the window toolbar: open the running server in the browser, the project in the editor,
-/// and the project folder in Finder — as one united `ControlGroup` that matches the native
-/// Settings/Doctor button style. Acts on the currently selected project.
+/// Group 2 of the window toolbar: open the running server in the browser, the project in the editor,
+/// and the project folder in Finder — as one united `ControlGroup`. Acts on the selected project.
 struct ProjectOpenGroup: View {
     @Environment(AppState.self) private var app
 
@@ -54,16 +55,16 @@ struct ProjectOpenGroup: View {
                 // preview up the button vanished and the build it was serving couldn't be opened.
                 if let port = app.activeSession(for: project)?.effectivePort {
                     Button { app.openInBrowser(project) } label: {
-                        Label("Open in browser", systemImage: "globe")
+                        Label("Open in Browser", systemImage: "globe")
                     }
                     .help("Open http://localhost:\(port) in \(app.settings.browser ?? "your browser")")
                 }
                 Button { app.openInEditor(project) } label: {
-                    Label("Open in editor", systemImage: "chevron.left.forwardslash.chevron.right")
+                    Label("Open in Editor", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
                 .help("Open in \(app.settings.editor ?? "your editor")")
                 Button { app.openInFinder(project) } label: {
-                    Label("Open folder", systemImage: "folder")
+                    Label("Open in Finder", systemImage: "folder")
                 }
                 .help("Open the project folder in Finder")
             }
@@ -88,6 +89,17 @@ extension AppState {
             byGroup[key, default: []].append(p)
         }
         return order.map { (id: $0, name: URL(fileURLWithPath: $0).lastPathComponent, projects: byGroup[$0]!) }
+    }
+
+    /// Add the folders picked in an "Add Project…" open panel: each is added if it's a project, else
+    /// every project found inside it. Shared by the sidebar's + and the empty detail state.
+    func importProjectFolders(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else { return }
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            addProjects(under: url.path)
+            if access { url.stopAccessingSecurityScopedResource() }
+        }
     }
 
     /// The project's live supervised server: dev if it's up, else a running preview (the two are

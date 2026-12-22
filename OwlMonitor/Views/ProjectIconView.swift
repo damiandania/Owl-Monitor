@@ -11,7 +11,8 @@ final class FaviconStore {
 }
 
 /// Shows the project's favicon if one exists in the folder — or was downloaded from its running server — else
-/// the framework's SF Symbol.
+/// the framework's SF Symbol. The favicon is the project's own picture and keeps its colours; the symbol
+/// takes whatever foreground its context gives it (the accent colour in the sidebar).
 struct ProjectIconView: View {
     let project: Project
     var size: CGFloat = 20
@@ -25,10 +26,13 @@ struct ProjectIconView: View {
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
         } else {
+            // An icon box of a given size, not text: the symbol scales to fit it.
             Image(systemName: project.framework.symbolName)
-                .font(.system(size: size * 0.95))
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.9, height: size * 0.9)
                 .frame(width: size, height: size)
         }
     }

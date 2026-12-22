@@ -1,10 +1,12 @@
 import SwiftUI
 import AppKit
+import Combine
 
-/// The git pill in the project header, upgraded to a menu: it shows the current branch and lets you
-/// jump between the repo's worktrees — each worktree is its own monitored project, keyed by path —
-/// or spin up a new one. Branch display and worktree listing both understand linked worktrees
-/// (`.git` as a file). The pill stays a plain label when the folder isn't a git repo.
+/// The git branch in the project header, as a native pull-down: it shows the current branch and lets
+/// you switch branch, jump between the repo's worktrees — each worktree is its own monitored
+/// project, keyed by path — or spin up a new one. The current branch and worktree carry the menu's
+/// own checkmarks (inline pickers). Branch display and worktree listing both understand linked
+/// worktrees (`.git` as a file). Nothing is shown when the folder isn't a git repo.
 struct BranchWorktreeMenu: View {
     @Environment(AppState.self) private var app
     let project: Project
@@ -30,13 +32,16 @@ struct BranchWorktreeMenu: View {
                 branchSection(current: branch)
                 worktreeSection()
                 Divider()
-                Button("New worktree…") { showNewSheet = true }
+                Button("New Worktree…") { showNewSheet = true }
             } label: {
-                pill(branch)
+                Label(branch, systemImage: "arrow.triangle.branch")
+                    .lineLimit(1)
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .fixedSize()
             .help("Branch: \(branch) — switch branch / worktree, or create one")
             .task(id: project.path) { await reload() }
             .onReceive(poll) { _ in refreshToken &+= 1 }
@@ -58,19 +63,26 @@ struct BranchWorktreeMenu: View {
         }
     }
 
-    /// Local branches as `git switch` targets. The current branch and any branch checked out in
-    /// another worktree are disabled — git refuses to check out a branch that's live elsewhere.
+    /// Local branches as `git switch` targets, as an inline picker: the current branch carries the
+    /// menu's checkmark, and choosing another switches to it. A branch checked out in another
+    /// worktree is dimmed — git refuses to check out a branch that's live elsewhere.
     @ViewBuilder private func branchSection(current: String) -> some View {
         if !branches.isEmpty {
             let elsewhere = Set(worktrees.filter { !$0.isCurrent }.compactMap(\.branch))
             Section("Branch") {
-                ForEach(visibleBranches(current: current), id: \.self) { b in
-                    let inUse = elsewhere.contains(b)
-                    Button { switchBranch(to: b) } label: {
-                        Text("\(b == current ? "✓ " : "")\(b)\(inUse ? "  — in another worktree" : "")")
+                Picker("Branch", selection: Binding(
+                    get: { current },
+                    set: { picked in if picked != current { switchBranch(to: picked) } })
+                ) {
+                    ForEach(visibleBranches(current: current), id: \.self) { b in
+                        let inUse = elsewhere.contains(b)
+                        Text(inUse ? "\(b) — in another worktree" : b)
+                            .tag(b)
+                            .disabled(inUse)
                     }
-                    .disabled(b == current || inUse)
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
         }
     }
@@ -83,13 +95,23 @@ struct BranchWorktreeMenu: View {
         return shown
     }
 
+    /// The repo's worktrees, as an inline picker: the one this project is carries the checkmark;
+    /// choosing another selects that worktree's project (adding it first if needed).
     @ViewBuilder private func worktreeSection() -> some View {
         if !worktrees.isEmpty {
             Section("Worktrees") {
-                ForEach(worktrees) { wt in
-                    Button { jump(to: wt) } label: { Text(rowTitle(wt)) }
-                        .disabled(wt.isCurrent)
+                Picker("Worktree", selection: Binding(
+                    get: { worktrees.first(where: \.isCurrent)?.path ?? project.path },
+                    set: { path in
+                        if let wt = worktrees.first(where: { $0.path == path }), !wt.isCurrent { jump(to: wt) }
+                    })
+                ) {
+                    ForEach(worktrees) { wt in
+                        Text(rowTitle(wt)).tag(wt.path)
+                    }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
         }
     }
@@ -99,7 +121,7 @@ struct BranchWorktreeMenu: View {
     }
 
     /// `git switch` in place. On failure (dirty tree, branch live elsewhere) surface git's message;
-    /// on success bump the refresh token so the pill and lists re-read.
+    /// on success bump the refresh token so the menu and lists re-read.
     private func switchBranch(to branch: String) {
         let repo = project.path
         Task {
@@ -109,9 +131,8 @@ struct BranchWorktreeMenu: View {
     }
 
     private func rowTitle(_ wt: GitInfo.Worktree) -> String {
-        let check = wt.isCurrent ? "✓ " : ""
         let branch = wt.branch.map { " — \($0)" } ?? ""
-        return "\(check)\(wt.name)\(branch)"
+        return "\(wt.name)\(branch)"
     }
 
     /// Worktrees are distinct projects keyed by path: select it (adding it first if it's a launchable
@@ -143,26 +164,9 @@ struct BranchWorktreeMenu: View {
             await reload()
         }
     }
-
-    @ViewBuilder private func pill(_ branch: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "arrow.triangle.branch")
-            Text(branch).lineLimit(1)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 1)
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 9).padding(.vertical, 3)
-        .background(Color.secondary.opacity(0.18), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.25), lineWidth: 0.5))
-        .fixedSize()
-    }
 }
 
-/// The uncommitted diff size shown just right of the branch pill: `+added` in green, `-removed` in
+/// The uncommitted diff size shown just right of the branch menu: `+added` in green, `-removed` in
 /// red, no chrome (no capsule) — just the numbers. Reads `git diff HEAD --numstat` off the main
 /// thread, refreshing on a gentle poll and when the app reactivates (tabbing back from an editor).
 /// Renders nothing when the tree is clean or the folder isn't a git repo.
@@ -237,33 +241,40 @@ struct NewWorktreeSheet: View {
     private var repoName: String { URL(fileURLWithPath: repoPath).lastPathComponent }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("New worktree").font(.headline)
-            Text("Creates a linked worktree of **\(repoName)** and adds it as a project.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 8) {
-                TextField("Branch (e.g. feature/login)", text: $branch)
+        Form {
+            Section {
+                TextField("Branch", text: $branch, prompt: Text("feature/login"))
                     .onChange(of: branch) { _, v in path = defaultPath(for: v) }
                 Toggle("Create new branch from \(fromBranch)", isOn: $createBranch)
-                TextField("Worktree folder", text: $path)
-                    .font(.system(.body, design: .monospaced))
+                TextField("Folder", text: $path)
+                    .font(.body.monospaced())
+            } header: {
+                Text("New Worktree")
+            } footer: {
+                Text("Creates a linked worktree of **\(repoName)** and adds it as a project.")
             }
-            .textFieldStyle(.roundedBorder)
-
             if let error {
-                Text(error).font(.caption).foregroundStyle(.red).lineLimit(4).textSelection(.enabled)
+                Section {
+                    Label {
+                        Text(error).lineLimit(4).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    }
+                    .font(.callout)
+                }
             }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { onDone(nil); dismiss() }.keyboardShortcut(.cancelAction)
-                Button(busy ? "Creating…" : "Create") { create() }
-                    .keyboardShortcut(.defaultAction)
+        }
+        .formStyle(.grouped)
+        .toolbar {
+            // A sheet pairs its confirm button with Cancel; Return creates, Esc cancels.
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", role: .cancel) { onDone(nil); dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(busy ? "Creating…" : "Create", role: .confirm) { create() }
                     .disabled(busy || branch.trimmed.isEmpty || path.trimmed.isEmpty)
             }
         }
-        .padding(20)
         .frame(width: 460)
     }
 

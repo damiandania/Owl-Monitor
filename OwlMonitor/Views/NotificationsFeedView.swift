@@ -15,14 +15,18 @@ struct NotificationsFeedView: View {
                     Button {
                         openWindow(id: "history")
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: n.icon).foregroundStyle(n.tint).frame(width: 16)
-                            Text(n.title).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(n.date, format: .relative(presentation: .numeric))
-                                .font(.caption)
-                                .foregroundStyle(controlActiveState == .inactive ? .quaternary : .tertiary)
-                                .lineLimit(1)
+                        Label {
+                            HStack(spacing: 8) {
+                                Text(n.title).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(n.date, format: .relative(presentation: .numeric))
+                                    .font(.caption)
+                                    .foregroundStyle(controlActiveState == .inactive ? .quaternary : .tertiary)
+                                    .lineLimit(1)
+                            }
+                        } icon: {
+                            // A fixed colour, because it carries the event's meaning (crash, build, …).
+                            Image(systemName: n.icon).foregroundStyle(n.tint)
                         }
                         .contentShape(Rectangle())
                     }
