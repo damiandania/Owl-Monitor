@@ -87,13 +87,22 @@ color scheme like the system's panels. Notes:
 - The panel can become key without activating the app (`canBecomeKey` override + `.nonactivatingPanel`),
   so Escape (`cancelOperation`) closes it.
 
-Row proportions follow the system panel: 54 pt rows, a 32 pt rounded icon tile, a 14 pt medium title
-over a 12 pt secondary subtitle, a 32 pt round button on the right, and dividers across the row.
-Every project starts collapsed each time the panel opens. The footer is made of Control Center-style
-modules (14 pt corners, 8 % fill): Keep Awake (the toolbar cup's `SleepGuard`; a click shows a row of
+Row proportions follow the system panel: 54 pt rows, a 32 pt rounded icon tile, the title (`.body`,
+medium) over a `.callout` secondary subtitle, a 36 pt bordered circle button on the right (icon-only
+`Label` "Start"/"Stop"), and dividers across the row. Every font is a text style; a running row's uptime is
+`Text(_:style: .timer)`, which updates itself (no per-row `TimelineView`). Every project starts collapsed
+each time the panel opens. The footer is made of Control Center-style modules (14 pt corners,
+`.fill.secondary`): Keep Awake (the toolbar cup's `SleepGuard`; a click shows a row of
 duration buttons under it — 15m, 30m, 1h, 2h, ∞, and Off while on — then the cup fills orange and the
-time left counts down; buttons, not a pop-up menu, because a menu's own window inside the notch's
-popover swallowed the first click and lost the choice) beside CPU/RAM bars that turn orange
-from 75 % and red from 90 %; the quota the item shows, as two choices with their reading (the chosen
-one lit and outlined in the accent colour, the same switch as `owl-monitor quota show`); then an
-Open Owl Monitor capsule and a round Quit button.
+time left counts down as `Text(timerInterval:countsDown:)`; buttons, not a pop-up menu, because a menu's
+own window inside the notch's popover swallowed the first click and lost the choice) beside CPU/RAM
+`Gauge`s (`.linearCapacity`, an `NSLevelIndicator`) tinted orange from 75 % and red from 90 %; the quota the
+item shows, as two choices with their reading (the chosen one lit and outlined in the accent colour, the
+same switch as `owl-monitor quota show`); then an Open Owl Monitor capsule and a round Quit button, both
+`.bordered`.
+
+Inside the panel, controls are content-layer controls on the panel's glass, so none of them is glass
+itself (the HIG: no glass on glass). Bordered and prominent SwiftUI button styles are drawn by SwiftUI,
+not an `NSButton`, so they take the first click in the notch popover like plain buttons. Their `.tint`
+turns grey while the window isn't key, which the notch popover usually isn't; that is why the quota
+choice keeps a hand-drawn accent outline instead of a tinted button.

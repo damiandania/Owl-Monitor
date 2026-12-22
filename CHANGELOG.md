@@ -5,6 +5,18 @@ versions use [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Native macOS components, following Apple's 2026 Human Interface Guidelines.** The main window's
+  title is the selected project and its subtitle the project's state. The toolbar has three groups and
+  Keep Awake is a native menu that turns orange while on. The dashboard cards are flat content
+  surfaces without glass or shadows. Meters are gauges, and the process list is a table you can sort and
+  resize, with Stop/Kill in its right-click menu. The sidebar's folders are collapsible sections, and
+  double-click or Return starts or stops a project. Settings opens from the App menu (⌘,) and reopens on
+  the last pane. File ▸ Add Project…, Server ▸ Keep Awake, and Window ▸ Doctor… / History… mirror the
+  toolbar. The AI Tools, Doctor and History windows use grouped forms, lists, search fields and
+  standard empty states. The menu-bar panel keeps its layout with native buttons, gauges and
+  self-updating timers, and every font is a system text style.
+
 ### Added
 - **Servers come back after a quit or a build.** Quitting Owl Monitor (an update, a reinstall, a
   restart of the Mac) used to leave every server Idle on the next launch. Now the dev servers,

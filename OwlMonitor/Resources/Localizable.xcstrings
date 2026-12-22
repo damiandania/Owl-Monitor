@@ -38,6 +38,12 @@
     "Add Project" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar proyecto" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un projet" } } } },
+    "Add Project…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar proyecto…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un projet…" } } } },
+    "Add a project folder to start monitoring it." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregá una carpeta de proyecto para empezar a monitorearla." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajoutez un dossier de projet pour commencer à le surveiller." } } } },
     "After %d h" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Tras %d h" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Après %d h" } } } },
@@ -47,6 +53,24 @@
     "AI analysis" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Análisis con IA" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse par IA" } } } },
+    "Filter Log" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar registro" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer le journal" } } } },
+    "No Project Selected" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún proyecto seleccionado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet sélectionné" } } } },
+    "Open in %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans %@" } } } },
+    "Open in Finder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en Finder" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le Finder" } } } },
+    "Processes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Procesos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus" } } } },
+    "Remove Project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar proyecto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer le projet" } } } },
     "answer the macOS permission prompt" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "responde al aviso de permiso de macOS" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "répondez à la demande d’autorisation de macOS" } } } },

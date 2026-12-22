@@ -89,7 +89,16 @@ with the decisions of PRs #3–#5.
   re-rendered every row on every tick.
 - **2026-10-13 — The notch menu is built on open and dropped on close.** A hosting controller keeps its
   SwiftUI graph live while the popover is closed.
-- **2026-10-13 — The tab strip's scrollers are forced off through KVO on the `NSScrollView`.**
+- **2026-12-22 — Native components, by Apple's 2026 HIG.** Glass only on the functional layer (toolbar,
+  terminal tabs, the floating panels and HUDs), never on content: the dashboard cards are a flat
+  `.fill.quaternary` shape with no shadow. Settings is the `Settings` scene (⌘, in the App menu, last pane
+  remembered), not a toolbar gear. Every toolbar item has a menu command (File ▸ Add Project…, Server ▸ Keep
+  Awake, Window ▸ Doctor…/History…). The window title is the selected project, the subtitle its state.
+  Meters are `Gauge`, the process list a sortable `Table`, empty states `ContentUnavailableView`, timers
+  `Text(timerInterval:)` / `ProgressView(timerInterval:)` instead of 0.5–1 s `TimelineView`s, and fonts
+  are text styles. The menu-bar panel keeps inline buttons, never a `Menu` (see 2026-12-16 below).
+- **2026-10-13 — The tab strip's scrollers are forced off through KVO on the `NSScrollView`.** Superseded
+  2026-12-22: `.scrollIndicators(.never)` hides them, even with a mouse connected.
   `.scrollIndicators(.hidden)` is ignored on macOS with a mouse attached, and SwiftUI re-applies its own
   scroller settings after a one-time fix.
 - **2026-10-13 — Panel overshoots the screen top by 2 pt.** With the shape's top edge exactly on the screen
