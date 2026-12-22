@@ -7,6 +7,7 @@ struct HistoryView: View {
     @Environment(AppState.self) private var app
     @State private var events: [PersistedEvent] = []
     @State private var confirmingClearHistory = false
+    @State private var search = ""
 
     var body: some View {
         Group {
@@ -14,6 +15,8 @@ struct HistoryView: View {
                 ContentUnavailableView("No history yet",
                     systemImage: "clock.arrow.circlepath",
                     description: Text("Crashes, recycles, builds and pressure events will appear here."))
+            } else if filtered.isEmpty {
+                ContentUnavailableView.search(text: search)
             } else {
                 List {
                     ForEach(grouped, id: \.day) { group in
@@ -27,15 +30,22 @@ struct HistoryView: View {
         .frame(minWidth: 460, minHeight: 440)
         .navigationTitle("History")
         .toolbar {
-            Button(action: reload) { Label("Refresh", systemImage: "arrow.clockwise") }
-                .help("Reload the event history")
-            // Clear the event HISTORY shown here.
-            Button(role: .destructive) { confirmingClearHistory = true } label: {
-                Label("Clear history", systemImage: "trash")
+            ToolbarItem {
+                Button(action: reload) { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .help("Reload the event history")
             }
-            .help(events.isEmpty ? "No history to clear" : "Delete all \(events.count) history event(s)")
-            .disabled(events.isEmpty)
+            // The destructive item gets its own group, apart from Refresh.
+            ToolbarSpacer(.fixed)
+            // Clear the event HISTORY shown here (all of it, not just what the search shows).
+            ToolbarItem {
+                Button(role: .destructive) { confirmingClearHistory = true } label: {
+                    Label("Clear history", systemImage: "trash")
+                }
+                .help(events.isEmpty ? "No history to clear" : "Delete all \(events.count) history event(s)")
+                .disabled(events.isEmpty)
+            }
         }
+        .searchable(text: $search, prompt: "Filter events")
         .confirmationDialog("Clear all history?",
                             isPresented: $confirmingClearHistory, titleVisibility: .visible) {
             Button("Clear \(events.count) event(s)", role: .destructive, action: clearHistory)
@@ -75,10 +85,20 @@ struct HistoryView: View {
         events = []
     }
 
+    /// The events the search leaves: a match in the title, the body or the project name.
+    private var filtered: [PersistedEvent] {
+        guard !search.isEmpty else { return events }
+        return events.filter {
+            $0.title.localizedCaseInsensitiveContains(search)
+                || $0.body.localizedCaseInsensitiveContains(search)
+                || ($0.projectName?.localizedCaseInsensitiveContains(search) ?? false)
+        }
+    }
+
     /// Events grouped into day buckets, newest day first; within a day the newest-first order is kept.
     private var grouped: [(day: Date, title: String, events: [PersistedEvent])] {
         let cal = Calendar.current
-        let byDay = Dictionary(grouping: events) { cal.startOfDay(for: $0.date) }
+        let byDay = Dictionary(grouping: filtered) { cal.startOfDay(for: $0.date) }
         return byDay.keys.sorted(by: >).map { day in
             (day, day.formatted(date: .abbreviated, time: .omitted), byDay[day] ?? [])
         }

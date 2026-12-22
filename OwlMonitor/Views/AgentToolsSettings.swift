@@ -1,17 +1,21 @@
 import SwiftUI
 import AppKit
 
-/// A visual inventory of the skills, installed plugins and MCP connectors available globally or in
-/// one supervised project. The inventory is deliberately read-only except for existing skill actions.
+/// A visual inventory of the skills, installed plugins, MCP connectors and command-line tools
+/// available globally or in one supervised project. The inventory is deliberately read-only except
+/// for the existing skill actions (show, move, delete, add with Claude).
+///
+/// Native pieces only: a segmented category picker (with counts) under the toolbar, the scope picker
+/// and Refresh in the toolbar, `.searchable` filtering the visible category, a grouped `Form` for the
+/// rows and `ContentUnavailableView` when there's nothing to list. No glass here — this is content.
 struct AgentToolsSettings: View {
     @Environment(AppState.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scope: Scope = .global
     @State private var category: Category = .skills
     @State private var snapshot = AgentToolCatalog.Snapshot()
     @State private var pendingDeletion: SkillCatalog.Skill?
     @State private var errorMessage: String?
-    @State private var cliSearch = ""
+    @State private var search = ""
 
     private enum Scope: Hashable { case global, project(Project.ID) }
     private enum Category: String, CaseIterable, Identifiable {
@@ -20,188 +24,156 @@ struct AgentToolsSettings: View {
         case connectors = "MCP"
         case commandLineTools = "CLIs"
         var id: String { rawValue }
-        var icon: String {
-            switch self {
-            case .skills: return "puzzlepiece.extension.fill"
-            case .plugins: return "shippingbox.fill"
-            case .connectors: return "network"
-            case .commandLineTools: return "terminal.fill"
-            }
-        }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                hero
-
-                switch category {
-                case .skills: skillsPane
-                case .plugins: pluginsPane
-                case .connectors: connectorsPane
-                case .commandLineTools: commandLineToolsPane
-                }
-            }
-            .padding(20)
-        }
-        .navigationTitle("AI Tools")
-        .onAppear(perform: reload)
-        .onChange(of: scope) { reload() }
-        .onChange(of: app.projects) {
-            if case .project(let id) = scope, !app.projects.contains(where: { $0.id == id }) {
-                scope = .global
-            } else {
-                reload()
-            }
-        }
-        .confirmationDialog(
-            pendingDeletion.map { "Delete \($0.name)?" } ?? "",
-            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let skill = pendingDeletion {
-                Button("Delete every copy of \(skill.name)", role: .destructive) { delete(skill) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if let skill = pendingDeletion {
-                Text("Removes \(skill.name) from .claude, .agents and .codex in this scope.")
-            }
-        }
-        .alert("Couldn't update AI Tools", isPresented: Binding(
-            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkles.rectangle.stack.fill")
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .background(.purple.gradient, in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("AI Tools").font(.title2.weight(.semibold))
-                    Text("Everything your coding agents can discover in this scope.")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(action: reload) { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.bordered)
-                    .help("Refresh inventory")
-                Picker("Scope", selection: $scope) {
-                    Label("Global", systemImage: "globe").tag(Scope.global)
-                    ForEach(app.projects) { project in
-                        Label(project.name, systemImage: "folder").tag(Scope.project(project.id))
+        content
+            // The category switcher sits in a bar under the toolbar (it joins the scroll edge
+            // effect), keeping the toolbar to the scope picker, Refresh and search.
+            .safeAreaBar(edge: .top) {
+                Picker("Category", selection: $category) {
+                    ForEach(Category.allCases) { item in
+                        Text(verbatim: "\(item.rawValue) \(count(of: item))").tag(item)
                     }
                 }
+                .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 190)
+                .fixedSize()
+                .padding(.vertical, 8)
             }
-
-            HStack(spacing: 10) {
-                stat(title: "Skills", count: snapshot.skills.count,
-                     icon: "puzzlepiece.extension.fill", color: .blue, category: .skills)
-                stat(title: "Plugins", count: snapshot.plugins.count,
-                     icon: "shippingbox.fill", color: .purple, category: .plugins)
-                stat(title: "MCP", count: snapshot.connectors.count,
-                     icon: "network", color: .teal, category: .connectors)
-                stat(title: "CLIs", count: snapshot.commandLineTools.count,
-                     icon: "terminal.fill", color: .orange, category: .commandLineTools)
+            .navigationTitle("AI Tools")
+            .navigationSubtitle(scopePath)
+            .toolbar {
+                ToolbarItemGroup {
+                    Picker("Scope", selection: $scope) {
+                        Label("Global", systemImage: "globe").tag(Scope.global)
+                        ForEach(app.projects) { project in
+                            Label(project.name, systemImage: "folder").tag(Scope.project(project.id))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .help("Show the tools available everywhere, or in one project")
+                    Button(action: reload) {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .help("Refresh inventory")
+                }
             }
-        }
-        .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .searchable(text: $search, prompt: searchPrompt)
+            .onAppear(perform: reload)
+            .onChange(of: scope) { reload() }
+            .onChange(of: app.projects) {
+                if case .project(let id) = scope, !app.projects.contains(where: { $0.id == id }) {
+                    scope = .global
+                } else {
+                    reload()
+                }
+            }
+            .confirmationDialog(
+                pendingDeletion.map { "Delete \($0.name)?" } ?? "",
+                isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let skill = pendingDeletion {
+                    Button("Delete every copy of \(skill.name)", role: .destructive) { delete(skill) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let skill = pendingDeletion {
+                    Text("Removes \(skill.name) from .claude, .agents and .codex in this scope.")
+                }
+            }
+            .alert("Couldn't update AI Tools", isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
     }
 
-    private func stat(
-        title: String, count: Int, icon: String, color: Color, category item: Category
-    ) -> some View {
-        let isSelected = category == item
-        return Button {
-            withAnimation(Motion.state(reduceMotion)) {
-                category = item
-            }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: icon).foregroundStyle(color)
-                    .frame(width: 30, height: 30)
-                    .background(color.opacity(isSelected ? 0.22 : 0.12),
-                                in: RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("\(count)").font(.headline.monospacedDigit())
-                    Text(title).font(.caption)
-                        .foregroundStyle(isSelected ? color : .secondary)
-                }
-                Spacer(minLength: 0)
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption).foregroundStyle(color)
+    /// The visible category: its rows, or an empty state — nothing in this scope, or nothing
+    /// matching the search.
+    @ViewBuilder private var content: some View {
+        if count(of: category) == 0 {
+            emptyState
+        } else if visibleCount == 0 {
+            ContentUnavailableView.search(text: search)
+        } else {
+            Form {
+                switch category {
+                case .skills: skillsSections
+                case .plugins: pluginsSection
+                case .connectors: connectorsSection
+                case .commandLineTools: commandLineToolsSection
                 }
             }
-            .padding(11)
-            .frame(maxWidth: .infinity)
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .formStyle(.grouped)
         }
-        .buttonStyle(.plain)
-        .background(isSelected ? color.opacity(0.12) : Color.primary.opacity(0.045),
-                    in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? color.opacity(0.75) : .clear, lineWidth: 1.25)
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        switch category {
+        case .skills:
+            ContentUnavailableView {
+                Label("No Skills", systemImage: "puzzlepiece.extension")
+            } description: {
+                Text("No skills found in \(scopePath).")
+            } actions: {
+                addWithClaudeButton
+            }
+        case .plugins:
+            ContentUnavailableView("No Plugins", systemImage: "shippingbox",
+                                   description: Text("No plugins detected in this scope."))
+        case .connectors:
+            ContentUnavailableView("No MCP Servers", systemImage: "network.slash",
+                                   description: Text("No MCP connectors detected in this scope."))
+        case .commandLineTools:
+            ContentUnavailableView("No Command-Line Tools", systemImage: "terminal",
+                                   description: Text("No command-line tools detected in this scope."))
         }
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: Skills
 
-    private var skillsPane: some View {
-        toolSection(title: "Skills", subtitle: scopePath, icon: "puzzlepiece.extension.fill", color: .blue) {
-            if snapshot.skills.isEmpty {
-                empty("No skills found", icon: "puzzlepiece.extension")
-            } else {
-                ForEach(Array(snapshot.skills.enumerated()), id: \.element.id) { index, skill in
-                    skillRow(skill)
-                    if index < snapshot.skills.count - 1 { Divider().padding(.leading, 50) }
-                }
-            }
-            Divider()
-            HStack {
-                Button { errorMessage = SkillCatalog.askClaudeToAddSkill(in: baseURL) } label: {
-                    Label("Add with Claude", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent)
+    @ViewBuilder private var skillsSections: some View {
+        Section("Skills") {
+            ForEach(filteredSkills) { skillRow($0) }
+        }
+        Section {
+            LabeledContent {
+                addWithClaudeButton
+            } label: {
+                Text("New skill")
                 Text("Claude asks what you want before creating files.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
             }
-            .padding(12)
+        }
+    }
+
+    private var addWithClaudeButton: some View {
+        Button { errorMessage = SkillCatalog.askClaudeToAddSkill(in: baseURL) } label: {
+            Label("Add with Claude", systemImage: "plus")
         }
     }
 
     private func skillRow(_ skill: SkillCatalog.Skill) -> some View {
-        HStack(spacing: 12) {
-            toolIcon("puzzlepiece.extension.fill", color: .blue)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(skill.name).fontWeight(.medium)
-                if let description = skill.description, !description.isEmpty {
-                    Text(description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        LabeledContent {
+            HStack(spacing: 4) {
+                revealButton("Show in Finder", url: skill.directory)
+                moveMenu(for: skill)
+                Button(role: .destructive) { pendingDeletion = skill } label: {
+                    Label("Delete Every Copy", systemImage: "trash")
                 }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Delete every copy")
             }
-            Spacer()
-            Button { reveal(skill.directory) } label: { Image(systemName: "folder") }
-                .buttonStyle(.borderless).help("Show in Finder")
-            moveMenu(for: skill)
-            Button(role: .destructive) { pendingDeletion = skill } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).help("Delete every copy")
+        } label: {
+            Text(skill.name)
+            if let description = skill.description, !description.isEmpty {
+                Text(description).lineLimit(2)
+            }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     private func moveMenu(for skill: SkillCatalog.Skill) -> some View {
@@ -218,153 +190,147 @@ struct AgentToolsSettings: View {
                 Button(project.name) { move(skill, to: URL(fileURLWithPath: project.path)) }
             }
         } label: {
-            Image(systemName: "arrow.right.circle")
+            Label("Move Skill", systemImage: "arrow.right.circle")
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).help("Move skill")
+        .labelStyle(.iconOnly)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Move skill")
     }
 
     // MARK: Plugins
 
-    private var pluginsPane: some View {
-        toolSection(title: "Plugins", subtitle: "Installed plugin bundles", icon: "shippingbox.fill", color: .purple) {
-            if snapshot.plugins.isEmpty {
-                empty("No plugins detected in this scope", icon: "shippingbox")
-            } else {
-                ForEach(Array(snapshot.plugins.enumerated()), id: \.element.id) { index, plugin in
-                    HStack(spacing: 12) {
-                        toolIcon("shippingbox.fill", color: .purple)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 7) {
-                                Text(plugin.name).fontWeight(.medium)
-                                providerBadge(plugin.provider)
-                                if let version = plugin.version {
-                                    Text(version).font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                }
-                            }
-                            if let description = plugin.description, !description.isEmpty {
-                                Text(description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
+    private var pluginsSection: some View {
+        Section {
+            ForEach(filteredPlugins) { plugin in
+                LabeledContent {
+                    revealButton("Show Plugin in Finder", url: plugin.directory)
+                } label: {
+                    HStack(spacing: 7) {
+                        Text(plugin.name)
+                        providerBadge(plugin.provider)
+                        if let version = plugin.version {
+                            Text(version).font(.caption2.monospaced()).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Button { reveal(plugin.directory) } label: { Image(systemName: "folder") }
-                            .buttonStyle(.borderless).help("Show plugin in Finder")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    if index < snapshot.plugins.count - 1 { Divider().padding(.leading, 50) }
+                    if let description = plugin.description, !description.isEmpty {
+                        Text(description).lineLimit(1)
+                    }
                 }
             }
+        } header: {
+            Text("Plugins")
+        } footer: {
+            Text("Installed plugin bundles.")
         }
     }
 
     // MARK: MCP
 
-    private var connectorsPane: some View {
-        toolSection(title: "MCP Servers", subtitle: "Servers declared in agent configuration", icon: "network", color: .teal) {
-            if snapshot.connectors.isEmpty {
-                empty("No MCP connectors detected in this scope", icon: "network.slash")
-            } else {
-                ForEach(Array(snapshot.connectors.enumerated()), id: \.element.id) { index, connector in
-                    HStack(spacing: 12) {
-                        toolIcon("network", color: .teal)
-                        Text(connector.name).fontWeight(.medium)
+    private var connectorsSection: some View {
+        Section {
+            ForEach(filteredConnectors) { connector in
+                LabeledContent {
+                    revealButton("Show Configuration in Finder", url: connector.configuration)
+                } label: {
+                    HStack(spacing: 7) {
+                        Text(connector.name)
                         providerBadge(connector.provider)
-                        Spacer()
-                        Button { reveal(connector.configuration) } label: { Image(systemName: "doc") }
-                            .buttonStyle(.borderless).help("Show configuration in Finder")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    if index < snapshot.connectors.count - 1 { Divider().padding(.leading, 50) }
                 }
             }
+        } header: {
+            Text("MCP Servers")
+        } footer: {
+            Text("Servers declared in agent configuration.")
         }
     }
-
 
     // MARK: Command-line tools
 
-    private var filteredCommandLineTools: [AgentToolCatalog.CommandLineTool] {
-        guard !cliSearch.isEmpty else { return snapshot.commandLineTools }
-        return snapshot.commandLineTools.filter {
-            $0.name.localizedCaseInsensitiveContains(cliSearch)
-                || $0.origin.localizedCaseInsensitiveContains(cliSearch)
-        }
-    }
-
-    private var commandLineToolsPane: some View {
-        toolSection(
-            title: "Command-line Tools",
-            subtitle: isGlobal ? "Development CLIs installed directly by you" : "Executables installed inside this project",
-            icon: "terminal.fill", color: .orange
-        ) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Filter by name or source", text: $cliSearch)
-                    .textFieldStyle(.plain)
-                if !cliSearch.isEmpty {
-                    Button { cliSearch = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 12).frame(height: 34)
-            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
-            .padding(12)
-
-            Divider()
-            if filteredCommandLineTools.isEmpty {
-                empty(cliSearch.isEmpty ? "No command-line tools detected in this scope" : "No CLIs match this search",
-                      icon: "terminal")
-            } else {
-                ForEach(Array(filteredCommandLineTools.enumerated()), id: \.element.id) { index, tool in
-                    HStack(spacing: 12) {
-                        toolIcon("terminal.fill", color: .orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tool.name).fontWeight(.medium)
-                            Text(tool.executable.deletingLastPathComponent().path
-                                .replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                                .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
+    private var commandLineToolsSection: some View {
+        Section {
+            ForEach(filteredCommandLineTools) { tool in
+                LabeledContent {
+                    HStack(spacing: 8) {
                         Text(tool.origin)
                             .font(.caption2.weight(.semibold)).foregroundStyle(.orange)
                             .padding(.horizontal, 7).padding(.vertical, 3)
                             .background(.orange.opacity(0.12), in: Capsule())
-                        Button { reveal(tool.executable) } label: { Image(systemName: "folder") }
-                            .buttonStyle(.borderless).help("Show executable in Finder")
+                        revealButton("Show Executable in Finder", url: tool.executable)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    if index < filteredCommandLineTools.count - 1 { Divider().padding(.leading, 50) }
+                } label: {
+                    Text(tool.name)
+                    Text(tool.executable.deletingLastPathComponent().path
+                        .replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                        .font(.caption.monospaced()).lineLimit(1)
                 }
             }
+        } header: {
+            Text("Command-line Tools")
+        } footer: {
+            Text(isGlobal ? "Development CLIs installed directly by you." : "Executables installed inside this project.")
+        }
+    }
+
+    // MARK: Filtering
+
+    private func matches(_ fields: String?...) -> Bool {
+        search.isEmpty || fields.contains { $0?.localizedCaseInsensitiveContains(search) == true }
+    }
+
+    private var filteredSkills: [SkillCatalog.Skill] {
+        snapshot.skills.filter { matches($0.name, $0.description) }
+    }
+    private var filteredPlugins: [AgentToolCatalog.Plugin] {
+        snapshot.plugins.filter { matches($0.name, $0.description) }
+    }
+    private var filteredConnectors: [AgentToolCatalog.Connector] {
+        snapshot.connectors.filter { matches($0.name) }
+    }
+    private var filteredCommandLineTools: [AgentToolCatalog.CommandLineTool] {
+        snapshot.commandLineTools.filter { matches($0.name, $0.origin) }
+    }
+
+    /// Everything in the scope, per category (the segment counts ignore the search).
+    private func count(of item: Category) -> Int {
+        switch item {
+        case .skills: return snapshot.skills.count
+        case .plugins: return snapshot.plugins.count
+        case .connectors: return snapshot.connectors.count
+        case .commandLineTools: return snapshot.commandLineTools.count
+        }
+    }
+
+    /// What the search leaves of the visible category.
+    private var visibleCount: Int {
+        switch category {
+        case .skills: return filteredSkills.count
+        case .plugins: return filteredPlugins.count
+        case .connectors: return filteredConnectors.count
+        case .commandLineTools: return filteredCommandLineTools.count
+        }
+    }
+
+    private var searchPrompt: Text {
+        switch category {
+        case .skills: return Text("Filter skills")
+        case .plugins: return Text("Filter plugins")
+        case .connectors: return Text("Filter MCP servers")
+        case .commandLineTools: return Text("Filter by name or source")
         }
     }
 
     // MARK: Shared UI/actions
 
-    private func toolSection<Content: View>(
-        title: String, subtitle: String, icon: String, color: Color,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                toolIcon(icon, color: color)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(14)
-            Divider()
-            content()
-        }
-        .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary, lineWidth: 0.5))
-    }
-
-    private func toolIcon(_ symbol: String, color: Color) -> some View {
-        Image(systemName: symbol).foregroundStyle(color)
-            .frame(width: 30, height: 30)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    /// An icon-only Show-in-Finder button; VoiceOver reads `title`, the pointer shows it as help.
+    private func revealButton(_ title: LocalizedStringKey, url: URL) -> some View {
+        Button { reveal(url) } label: { Label(title, systemImage: "folder") }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help(title)
     }
 
     @ViewBuilder private func providerBadge(_ provider: AgentToolCatalog.Provider) -> some View {
@@ -378,14 +344,12 @@ struct AgentToolsSettings: View {
                        background: Color(red: 0.30, green: 0.13, blue: 0.07),
                        border: Color(red: 0.78, green: 0.34, blue: 0.18).opacity(0.45))
         case .project:
-            HStack(spacing: 4) {
-                Image(systemName: "folder.fill").font(.system(size: 9, weight: .semibold))
-                Text("Project")
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
+            Label("Project", systemImage: "folder.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
         }
     }
 
@@ -402,13 +366,6 @@ struct AgentToolsSettings: View {
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(background, in: Capsule())
         .overlay(Capsule().stroke(border, lineWidth: 0.5))
-    }
-
-    private func empty(_ text: String, icon: String) -> some View {
-        Label(text, systemImage: icon)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(26)
     }
 
     private var baseURL: URL {

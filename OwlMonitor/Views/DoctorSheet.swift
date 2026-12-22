@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// The "Doctor" window. Sidebar = the three analyses; detail = an Apple-style list of processes to
-/// close (Heavy / Memory) or a text diagnosis (Owl Monitor). The big circular Analyze button sits in
-/// the top-right corner and flips to a red Stop while running. Nothing runs until you press it.
+/// The "Doctor" window. Sidebar = the analyses; detail = a list of processes to close (Heavy /
+/// Memory) or a text report (Project / Live Scan). The window's one prominent toolbar item is
+/// Analyze, which flips to a red Stop while running. Nothing runs until you press it.
 struct DoctorSheet: View {
     @Environment(AppState.self) private var app
     @State private var section: Section = .heavy
@@ -37,7 +37,7 @@ struct DoctorSheet: View {
             List(selection: $section) {
                 ForEach(Section.allCases) { s in
                     SectionRow(section: s, busy: busy(s), hasResult: hasResult(s),
-                               stop: { stop(s) }, reanalyze: { start(s) })
+                               stop: { stop(s) }, analyze: { start(s) })
                         .tag(s)
                 }
             }
@@ -50,15 +50,13 @@ struct DoctorSheet: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 let b = busy(section), r = hasResult(section)
-                // The button itself is the coloured circle (prominent + .circle shape) so there's no
-                // white toolbar bezel/glass pill around it — drawing our own circle left the system
-                // background showing as a white halo.
+                // The window's one prominent item: system glass, tinted red while it means Stop. A
+                // Label, so VoiceOver reads the action; the toolbar shows its symbol.
                 Button { b ? stop(section) : start(section) } label: {
-                    Image(systemName: b ? "stop.fill" : (r ? "arrow.clockwise" : "play.fill"))
-                        .font(.system(size: 11, weight: .bold))
+                    Label(b ? "Stop" : (r ? "Re-analyze" : "Analyze"),
+                          systemImage: b ? "stop.fill" : (r ? "arrow.clockwise" : "play.fill"))
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.circle)
+                .buttonStyle(.glassProminent)
                 .tint(b ? .red : .accentColor)
                 .help(b ? "Stop analysis" : (r ? "Re-analyze" : "Analyze"))
             }
@@ -69,17 +67,17 @@ struct DoctorSheet: View {
     @ViewBuilder private var detail: some View {
         switch section {
         case .heavy:
-            AdviceList(advice: app.advice, busy: app.isAdvising,
+            AdviceList(advice: app.advice, busy: app.isAdvising, section: .heavy,
                        idle: "Analyze the machine's heaviest processes and what's safe to close.",
-                       freeAllTitle: nil)
+                       freeAllTitle: nil, analyze: { start(.heavy) })
         case .project:
-            ProjectDiagnosisDetail(projectID: $projectID)
+            ProjectDiagnosisDetail(projectID: $projectID, analyze: { start(.project) })
         case .liveScan:
             LiveScanDetail()
         case .memory:
-            AdviceList(advice: app.memoryAdvice, busy: app.isGeneratingMemory,
+            AdviceList(advice: app.memoryAdvice, busy: app.isGeneratingMemory, section: .memory,
                        idle: "Find the biggest memory hogs and what to close to free RAM.",
-                       freeAllTitle: "Free memory")
+                       freeAllTitle: "Free memory", analyze: { start(.memory) })
         }
     }
 
@@ -126,53 +124,40 @@ struct DoctorSheet: View {
 }
 
 /// A Doctor sidebar row: title + a status accessory on the right so you can see which tab is
-/// working even when it isn't selected — a spinner while analyzing (hover → red Stop), or a green
-/// check once done (hover → Reset).
+/// working even when it isn't selected — a spinner while analyzing, a check once done. Stop /
+/// Analyze / Re-analyze for any row (not just the selected one) are in its context menu.
 private struct SectionRow: View {
     let section: DoctorSheet.Section
     let busy: Bool
     let hasResult: Bool
     let stop: () -> Void
-    let reanalyze: () -> Void
-    @State private var hovering = false
+    let analyze: () -> Void
 
     var body: some View {
         HStack {
             Label(section.title, systemImage: section.icon)
             Spacer()
             status
-                .frame(width: 22, height: 22)
-                .onHover { hovering = $0 }
+        }
+        .contextMenu {
+            if busy {
+                Button("Stop Analysis", action: stop)
+            } else {
+                Button(hasResult ? "Re-analyze" : "Analyze", action: analyze)
+            }
         }
     }
 
     @ViewBuilder private var status: some View {
         if busy {
-            if hovering {
-                Button(action: stop) { badge("stop.fill", .red) }.buttonStyle(.plain).help("Stop")
-            } else {
-                ProgressView().controlSize(.small)
-            }
+            ProgressView().controlSize(.small)
+                .accessibilityLabel("Analyzing")
         } else if hasResult {
-            if hovering {
-                Button(action: reanalyze) { badge("arrow.clockwise", .accentColor) }
-                    .buttonStyle(.plain).help("Re-analyze")
-            } else {
-                badge("checkmark", .green)
-            }
+            Image(systemName: "checkmark.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.green)
+                .accessibilityLabel("Done")
         }
-    }
-
-    /// A small colored circle with a white glyph. `.drawingGroup()` rasterises it into an opaque
-    /// bitmap so the macOS selection vibrancy can't darken the colour on the blue selected row —
-    /// the same fix as the sidebar's running dot. No white ring/background.
-    private func badge(_ icon: String, _ color: Color) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: 18, height: 18)
-            .background(Circle().fill(color))
-            .drawingGroup()
     }
 }
 
@@ -182,9 +167,11 @@ private struct AdviceList: View {
     @Environment(AppState.self) private var app
     let advice: ResourceAdvisor.Advice?
     let busy: Bool
+    let section: DoctorSheet.Section
     let idle: String
     /// When set, shows a prominent button that closes every recommended process at once.
     let freeAllTitle: String?
+    let analyze: () -> Void
 
     @State private var pendingClose: ResourceAdvisor.Recommendation?
     @State private var confirmAll = false
@@ -198,28 +185,32 @@ private struct AdviceList: View {
             if busy {
                 Loading("Asking Claude…")
             } else if let advice {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 0) {
+                    List {
                         if !advice.summary.isEmpty {
-                            Text(advice.summary).frame(maxWidth: .infinity, alignment: .leading)
+                            Section { Text(advice.summary).textSelection(.enabled) }
                         }
                         if let freeAllTitle, !closeable.isEmpty {
-                            Button { confirmAll = true } label: {
-                                Label(freeAllTitle, systemImage: "sparkles").frame(maxWidth: .infinity)
+                            Section {
+                                Button { confirmAll = true } label: {
+                                    Label(freeAllTitle, systemImage: "sparkles").frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent).controlSize(.large)
                             }
-                            .buttonStyle(.borderedProminent).controlSize(.large)
                         }
-                        if closeable.isEmpty {
-                            Text("Nothing recommended to close — looks healthy.").foregroundStyle(.secondary)
-                        } else {
-                            list
+                        Section {
+                            if closeable.isEmpty {
+                                Text("Nothing recommended to close — looks healthy.").foregroundStyle(.secondary)
+                            } else {
+                                ForEach(closeable, id: \.id) { row($0) }
+                            }
                         }
                     }
-                    .padding()
+                    .listStyle(.inset)
+                    CostFooter(isError: advice.isError, cost: advice.costUSD)
                 }
-                CostFooter(isError: advice.isError, cost: advice.costUSD)
             } else {
-                Idle(idle)
+                Idle(section.title, systemImage: section.icon, idle, analyze: analyze)
             }
         }
         .confirmationDialog(
@@ -245,16 +236,6 @@ private struct AdviceList: View {
         }
     }
 
-    private var list: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(closeable.enumerated()), id: \.element.id) { i, rec in
-                row(rec)
-                if i < closeable.count - 1 { Divider().padding(.leading, 14) }
-            }
-        }
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
-    }
-
     private func row(_ rec: ResourceAdvisor.Recommendation) -> some View {
         HStack(spacing: 12) {
             StatusDot(color: rec.severity.tint)
@@ -270,27 +251,31 @@ private struct AdviceList: View {
                 Text(rec.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
-            Menu {
-                if rec.action == .stopDevServer {
-                    Button { app.apply(rec) } label: { Label("Stop dev server", systemImage: "stop.fill") }
-                } else {
-                    Button(role: .destructive) { pendingClose = rec } label: {
-                        Label("Close \(rec.name)", systemImage: "xmark.circle")
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .background(Circle().strokeBorder(.tertiary))
-                    .contentShape(Circle())
+            Menu { actions(rec) } label: {
+                Label("Actions", systemImage: "ellipsis")
             }
-            .menuStyle(.borderlessButton)
+            .labelStyle(.iconOnly)
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
             .menuIndicator(.hidden)
             .fixedSize()
+            .help("Actions")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 4)
+        .contextMenu { actions(rec) }
+    }
+
+    /// Stop (our own dev server) or Close… (anything else — confirmed first). Shared by the row's
+    /// ellipsis menu and its context menu.
+    @ViewBuilder private func actions(_ rec: ResourceAdvisor.Recommendation) -> some View {
+        if rec.action == .stopDevServer {
+            Button { app.apply(rec) } label: { Label("Stop dev server", systemImage: "stop.fill") }
+        } else {
+            Button(role: .destructive) { pendingClose = rec } label: {
+                Label("Close \(rec.name)…", systemImage: "xmark.circle")
+            }
+        }
     }
 
 }
@@ -302,6 +287,7 @@ private struct ProjectDiagnosisDetail: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// nil = follow the sidebar selection (the picker shows/overrides it).
     @Binding var projectID: Project.ID?
+    let analyze: () -> Void
 
     private var effectiveID: Project.ID? { projectID ?? app.selectedProjectID }
     private var project: Project? { app.projects.first { $0.id == effectiveID } }
@@ -314,42 +300,39 @@ private struct ProjectDiagnosisDetail: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            picker
-            Divider()
-            ZStack {
-                content
-                    .id(screen)
-                    .transition(.rise(reduceMotion: reduceMotion))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(Motion.region(reduceMotion), value: screen)
+        ZStack {
+            content
+                .id(screen)
+                .transition(.rise(reduceMotion: reduceMotion))
         }
-    }
-
-    /// Pick which project to diagnose — defaults to the sidebar selection, but the Doctor window can
-    /// target any project on its own. (Press Analyze in the toolbar to run it.)
-    private var picker: some View {
-        HStack(spacing: 8) {
-            Text("Project").font(.callout).foregroundStyle(.secondary)
-            Picker("", selection: Binding(get: { effectiveID }, set: { projectID = $0 })) {
-                ForEach(app.projects) { p in Text(p.name).tag(p.id as Project.ID?) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Motion.region(reduceMotion), value: screen)
+        .toolbar {
+            // Pick which project to diagnose — defaults to the sidebar selection, but the Doctor
+            // window can target any project on its own. (Analyze runs it.)
+            ToolbarItem {
+                Picker("Project", selection: Binding(get: { effectiveID }, set: { projectID = $0 })) {
+                    ForEach(app.projects) { p in Text(p.name).tag(p.id as Project.ID?) }
+                }
+                .pickerStyle(.menu)
+                .help("The project to diagnose")
             }
-            .labelsHidden().fixedSize()
-            Spacer()
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     @ViewBuilder private var content: some View {
+        let section = DoctorSheet.Section.project
         if app.isDiagnosingProject {
             Loading("Asking Claude…")
         } else if let report = app.projectDiagnosis {
             ReportPane(report: report)
         } else if let project {
-            Idle("Diagnose why \(project.name)'s server or build failed — reads its logs and config (read-only). Press Analyze.")
+            Idle(section.title, systemImage: section.icon,
+                 "Diagnose why \(project.name)'s server or build failed — reads its logs and config (read-only).",
+                 analyze: analyze)
         } else {
-            Idle("Add a project first, then pick it above to diagnose why its server or build failed.")
+            Idle(section.title, systemImage: section.icon,
+                 "Add a project first, then pick it in the toolbar to diagnose why its server or build failed.")
         }
     }
 }
@@ -392,33 +375,37 @@ private struct LiveScanDetail: View {
     }
 
     private var observing: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "waveform.path.ecg").font(.largeTitle)
-                .foregroundStyle(.tint).symbolEffect(.pulse)
-            Text("Observing Owl Monitor & the machine…").font(.headline)
-            ProgressView(value: app.liveScan.progress).frame(maxWidth: 320)
+        ContentUnavailableView {
+            Label("Observing Owl Monitor & the machine…", systemImage: "waveform.path.ecg")
+                .symbolEffect(.pulse)
+        } description: {
             Text("\(app.liveScan.elapsed)s / \(app.liveScan.duration)s — watching processes, activity and internal errors")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        } actions: {
+            ProgressView(value: app.liveScan.progress).frame(width: 320)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
     }
 
+    /// Choose how long to observe, then Start (the same as the toolbar's Analyze).
     private var idle: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "waveform.path.ecg").font(.largeTitle).foregroundStyle(.secondary)
+        ContentUnavailableView {
+            Label("Live Scan", systemImage: "waveform.path.ecg")
+        } description: {
             Text("Watch Owl Monitor live for a couple of minutes, then get a copyable report: what "
                  + "every process is and who it belongs to, the activity, any errors or bugs, and "
                  + "improvement points. Read-only.")
-                .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 430)
-            Picker("Observe for", selection: durationBinding) {
-                Text("1 min").tag(60)
-                Text("2 min").tag(120)
-                Text("5 min").tag(300)
+        } actions: {
+            VStack(spacing: 12) {
+                Picker("Observe for", selection: durationBinding) {
+                    Text("1 min").tag(60)
+                    Text("2 min").tag(120)
+                    Text("5 min").tag(300)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Button { app.startLiveScan() } label: {
+                    Label("Start", systemImage: "play.fill")
+                }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
-            Text("Press ▶ to start").font(.caption).foregroundStyle(.tertiary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
     }
 
     private var durationBinding: Binding<Int> {
@@ -470,25 +457,41 @@ private struct ReportPane: View {
     }
 }
 
+/// Nothing analyzed yet: what this tab does, plus an Analyze button when it can run now.
 private struct Idle: View {
+    let title: String
+    let systemImage: String
     let text: String
-    init(_ text: String) { self.text = text }
+    let analyze: (() -> Void)?
+    init(_ title: String, systemImage: String, _ text: String, analyze: (() -> Void)? = nil) {
+        self.title = title
+        self.systemImage = systemImage
+        self.text = text
+        self.analyze = analyze
+    }
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.secondary)
-            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label(title, systemImage: systemImage)
+        } description: {
+            Text(text)
+        } actions: {
+            if let analyze {
+                Button(action: analyze) { Label("Analyze", systemImage: "play.fill") }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
     }
 }
 
+/// Waiting on Claude.
 private struct Loading: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        VStack(spacing: 12) { ProgressView(); Text(text).foregroundStyle(.secondary) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ContentUnavailableView {
+            ProgressView()
+        } description: {
+            Text(text)
+        }
     }
 }
 
