@@ -20,35 +20,79 @@ struct OwlMonitorApp: App {
                 .onAppear { delegate.attach(appState: appState) }
         }
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            AddProjectCommand(app: appState)
             ServerCommands(app: appState)
+            WindowCommands()
         }
 
         // The menu-bar item (MenuBarExtra) is gone: macOS hides menu-bar icons behind the notch, so
         // its role — the constellation status glyph + the controls menu — now lives in the always-
         // visible quota HUD beside the notch (see QuotaHUD / AppDelegate).
 
-        // Settings and Doctor are real windows (native title bar + traffic-light close button).
-        Window("Settings", id: "settings") {
+        // The real `Settings` scene: Owl Monitor ▸ Settings… with ⌘, for free, minimize/zoom dimmed
+        // as the HIG asks, and the title follows the visible pane (each pane's `navigationTitle`).
+        // Open it from code with `@Environment(\.openSettings)` or a `SettingsLink`.
+        Settings {
             AppSettingsView().environment(appState).environment(\.locale, appState.uiLocale)
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 960, height: 660)
+        .windowResizability(.contentMinSize)
 
+        // Doctor and History are real windows (native title bar + traffic-light close button). Their
+        // automatic Window-menu entries are replaced by "Doctor…" / "History…" (`WindowCommands`).
         Window("Doctor", id: "doctor") {
             DoctorSheet().environment(appState).environment(\.locale, appState.uiLocale)
         }
         .windowResizability(.contentSize)
+        .commandsRemoved()
 
         Window("History", id: "history") {
             HistoryView().environment(appState).environment(\.locale, appState.uiLocale)
         }
         .windowResizability(.contentSize)
+        .commandsRemoved()
+    }
+}
+
+/// File ▸ Add Project… — the menu twin of the sidebar toolbar's + button (every toolbar item is
+/// also a menu command). Same import as the sidebar's file importer: a folder that is a project is
+/// added, any other folder is scanned for the projects inside it.
+struct AddProjectCommand: Commands {
+    let app: AppState
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Add Project…") {
+                let panel = NSOpenPanel()
+                panel.canChooseDirectories = true
+                panel.canChooseFiles = false
+                panel.allowsMultipleSelection = true
+                panel.prompt = String(localized: "Add")
+                guard panel.runModal() == .OK else { return }
+                for url in panel.urls { app.addProjects(under: url.path) }
+            }
+        }
+    }
+}
+
+/// Window ▸ Doctor… / History… — the menu twins of the main toolbar's Doctor and History buttons.
+/// They replace the entries SwiftUI adds for each `Window` scene (removed with `.commandsRemoved()`)
+/// so the labels can end in "…" like every command that opens a window.
+struct WindowCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(after: .windowArrangement) {
+            Button("Doctor…") { openWindow(id: "doctor") }
+            Button("History…") { openWindow(id: "history") }
+        }
     }
 }
 
 /// The Server menu: every run action for the selected project, with keyboard shortcuts. The app had
 /// none before — every start, stop, build or open meant reaching for the mouse. Items act on the
-/// sidebar's selection and disable themselves when they can't apply.
+/// sidebar's selection and disable themselves when they can't apply. Keep Awake sits here too: it's
+/// the toolbar cup's menu twin, and what it protects is a long dev or build session.
 ///
 /// Each action re-reads `app.selectedProject` WHEN IT RUNS rather than capturing the value the menu
 /// was built with: the titles and enabled states are best-effort, but a stale capture would make ⌘R
@@ -56,16 +100,8 @@ struct OwlMonitorApp: App {
 /// apply, so a menu that lags a state change can't do harm.
 struct ServerCommands: Commands {
     let app: AppState
-    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        // ⌘, is THE macOS Settings shortcut, but Settings is a plain `Window` (for its native title
-        // bar) and only a `Settings` scene gets ⌘, for free — so it was never bound.
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { openWindow(id: "settings") }
-                .keyboardShortcut(",")
-        }
-
         CommandMenu("Server") {
             let project = app.selectedProject
             let devUp = project.map { app.sessions[$0.id]?.state.isActive == true } ?? false
@@ -133,6 +169,22 @@ struct ServerCommands: Commands {
 
             Button("Clear Log") { app.clearSelectedTerminal() }
                 .keyboardShortcut("k")
+
+            Divider()
+
+            // The menu twin of the toolbar's Keep Awake cup — same `SleepGuard`, same durations.
+            // Turn Off is dimmed, not hidden, while the guard is off (HIG: dim unavailable items), like
+            // Stop above; `disable()` is a no-op when nothing is held.
+            Menu("Keep Awake") {
+                Button("Turn Off") { app.sleepGuard.disable() }
+                    .disabled(!app.sleepGuard.isActive)
+                Divider()
+                Button("15 Minutes") { app.sleepGuard.enable(for: 15 * 60) }
+                Button("30 Minutes") { app.sleepGuard.enable(for: 30 * 60) }
+                Button("1 Hour") { app.sleepGuard.enable(for: 60 * 60) }
+                Button("2 Hours") { app.sleepGuard.enable(for: 2 * 60 * 60) }
+                Button("Indefinitely") { app.sleepGuard.enable(for: nil) }
+            }
 
             Divider()
 

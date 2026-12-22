@@ -1,22 +1,57 @@
 import SwiftUI
 import AppKit
 
-/// Settings modal styled like macOS System Settings: a left sidebar (General + one row per project)
-/// and a grouped-form detail pane on the right. Server config defaults to Auto.
+/// The `Settings` scene's content, styled like macOS System Settings: a left sidebar (General + one
+/// row per project) and a grouped-form detail pane on the right. Server config defaults to Auto.
+/// The window title follows the visible pane (each pane's `navigationTitle`), and the last pane
+/// viewed comes back when Settings reopens.
 struct AppSettingsView: View {
     @Environment(AppState.self) private var app
-    @State private var selection: Item = .general
+    /// The pane on screen, kept across launches so Settings reopens where it was left (HIG: restore
+    /// the most recently viewed pane). See `Item.storageKey`.
+    @AppStorage("settingsPane") private var storedPane = "general"
 
     enum Item: Hashable {
         case general
         case aiTools
         case notifications
         case project(Project.ID)
+
+        /// "general" / "aiTools" / "notifications" / "project:<uuid>".
+        var storageKey: String {
+            switch self {
+            case .general: return "general"
+            case .aiTools: return "aiTools"
+            case .notifications: return "notifications"
+            case .project(let id): return "project:\(id.uuidString)"
+            }
+        }
+
+        init?(storageKey: String) {
+            switch storageKey {
+            case "general": self = .general
+            case "aiTools": self = .aiTools
+            case "notifications": self = .notifications
+            default:
+                guard storageKey.hasPrefix("project:"),
+                      let id = UUID(uuidString: String(storageKey.dropFirst("project:".count))) else { return nil }
+                self = .project(id)
+            }
+        }
+    }
+
+    /// The selected pane. A stored project that has since been removed falls back to General.
+    private var selection: Binding<Item> {
+        Binding(get: {
+            guard let item = Item(storageKey: storedPane) else { return .general }
+            if case .project(let id) = item, !app.projects.contains(where: { $0.id == id }) { return .general }
+            return item
+        }, set: { storedPane = $0.storageKey })
     }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: selection) {
                 Label("General", systemImage: "gearshape").tag(Item.general)
                 Label("AI Tools", systemImage: "sparkles.rectangle.stack").tag(Item.aiTools)
                 Label("Notifications", systemImage: "bell").tag(Item.notifications)
@@ -42,11 +77,13 @@ struct AppSettingsView: View {
         } detail: {
             detail
         }
-        .frame(minWidth: 900, minHeight: 620)
+        // The Settings scene is `.contentMinSize`: this is the smallest the window gets, and the
+        // ideal size is where it opens the first time.
+        .frame(minWidth: 860, idealWidth: 960, minHeight: 560, idealHeight: 660)
     }
 
     @ViewBuilder private var detail: some View {
-        switch selection {
+        switch selection.wrappedValue {
         case .general:
             GeneralSettings()
         case .aiTools:
@@ -55,7 +92,7 @@ struct AppSettingsView: View {
             NotificationsSettings()
         case .project(let id):
             if let p = app.projects.first(where: { $0.id == id }) {
-                ProjectSettings(project: p) { selection = .general }
+                ProjectSettings(project: p) { storedPane = Item.general.storageKey }
             } else {
                 ContentUnavailableView("Project removed", systemImage: "folder.badge.minus")
             }
@@ -100,8 +137,10 @@ private struct GeneralSettings: View {
             Section("Activity bars") {
                 ForEach(AppSettings.allBars) { bar in
                     Toggle(LocalizedStringKey(bar.label), isOn: barBinding(bar.id))
+                        .controlSize(.mini)
                 }
                 Toggle("Show timeline charts", isOn: showCharts)
+                    .controlSize(.mini)
             }
             Section("AI analysis") {
                 Picker("Model", selection: model) {
@@ -114,6 +153,7 @@ private struct GeneralSettings: View {
             }
             Section("Behavior") {
                 Toggle("Auto-close orphaned dev processes under pressure", isOn: autoClose)
+                    .controlSize(.mini)
             }
             Section {
                 Picker("Default heap for new projects", selection: defaultMem) {
@@ -125,6 +165,7 @@ private struct GeneralSettings: View {
                     Text("Share RAM between servers")
                     Text(heapBudgetSummary)
                 }
+                .controlSize(.mini)
                 Picker(selection: idleStop) {
                     ForEach(AppSettings.idleStopChoices, id: \.self) { minutes in
                         Text(idleStopLabel(minutes)).tag(minutes)
@@ -141,6 +182,7 @@ private struct GeneralSettings: View {
                     Text("Software volume")
                     Text("For an output with no volume control of its own, such as an HDMI monitor: Owl Monitor reads the system audio and applies the volume itself. Needs the System Audio Recording permission. Drive it with `owl-monitor volume`.")
                 }
+                .controlSize(.mini)
                 LabeledContent("Output") {
                     Text(volumeStatusLine).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
@@ -262,19 +304,20 @@ private struct NotificationsSettings: View {
         Form {
             if !systemAuthorized {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Notifications are turned off in macOS", systemImage: "bell.slash.fill")
-                            .font(.callout.weight(.medium)).foregroundStyle(.orange)
-                        Text("Owl Monitor can't show banners until you allow them in "
-                             + "System Settings → Notifications.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent {
                         Button("Open System Settings") { Self.openSystemNotificationSettings() }
                             .buttonStyle(.borderedProminent)
+                    } label: {
+                        Label("Notifications are turned off in macOS", systemImage: "bell.slash.fill")
+                            .foregroundStyle(.orange)
+                        Text("Owl Monitor can't show banners until you allow them in "
+                             + "System Settings → Notifications.")
                     }
-                    .padding(.vertical, 4)
                 }
             }
             Section {
+                // The primary switch stays regular size; the categories it governs are mini (HIG:
+                // a regular switch for the primary setting, mini switches for the subordinate ones).
                 Toggle("Enable notifications", isOn: master)
             } footer: {
                 Text("Native banners for supervision events. Urgent ones (crash, failure, system "
@@ -286,13 +329,14 @@ private struct NotificationsSettings: View {
                     Toggle(isOn: categoryBinding(c.id)) {
                         Label(c.label, systemImage: c.systemImage)
                     }
+                    .controlSize(.mini)
                     .disabled(!app.settings.notificationsEnabled)
                 }
             }
             Section {
                 TextField("https://hooks.slack.com/… or Discord webhook", text: webhookURL)
                     .textContentType(.URL).autocorrectionDisabled()
-                    .font(.system(.body, design: .monospaced))
+                    .font(.body.monospaced())
                 if !app.settings.notifyWebhookURL.isEmpty && !WebhookNotifier.isValid(app.settings.notifyWebhookURL) {
                     Label("Not a valid http(s) URL — won't be sent.", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
@@ -357,25 +401,10 @@ private struct ClaudeCodeSection: View {
     @State private var hookError: String?
 
     var body: some View {
-        Section("Claude Code") {
-            // MARK: CLI (owl-monitor)
-            LabeledContent("Command-line tool (owl-monitor)") {
-                Label(cliInstalled ? "Installed" : "Not installed",
-                      systemImage: cliInstalled ? "checkmark.seal.fill" : "circle")
-                    .foregroundStyle(cliInstalled ? Color.green : .secondary)
-                    .labelStyle(.titleAndIcon)
-            }
-            Text("Symlinks `owl-monitor` into `~/.local/bin`, pointing at the copy inside this app — so "
-                 + "the CLI always matches the running app. Drive builds/servers from any terminal, and "
-                 + "the hook below routes agents through it.")
-                .font(.caption).foregroundStyle(.secondary)
-            if cliInstalled && !CLIInstaller.isOnPATH {
-                Label("`~/.local/bin` isn't on your PATH — add it so `owl-monitor` is found.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-            HStack {
-                Spacer()
+        // Two sections, one per install: each row names the piece, says whether it's installed (the
+        // subtitle) and carries its Install / Uninstall button; the explanation is the footer.
+        Section {
+            LabeledContent {
                 if cliInstalled {
                     Button(role: .destructive) { runCLI(CLIInstaller.uninstall) } label: {
                         Label("Uninstall CLI", systemImage: "trash")
@@ -386,27 +415,33 @@ private struct ClaudeCodeSection: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+            } label: {
+                Text("Command-line tool (owl-monitor)")
+                InstallState(installed: cliInstalled)
+            }
+            if cliInstalled && !CLIInstaller.isOnPATH {
+                Label("`~/.local/bin` isn't on your PATH — add it so `owl-monitor` is found.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
             }
             if let cliError {
                 Label(cliError, systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.red)
             }
+        } header: {
+            Text("Claude Code")
+        } footer: {
+            Text("Symlinks `owl-monitor` into `~/.local/bin`, pointing at the copy inside this app — so "
+                 + "the CLI always matches the running app. Drive builds/servers from any terminal, and "
+                 + "the hook below routes agents through it.")
+        }
+        .onAppear {
+            cliInstalled = CLIInstaller.isInstalled
+            hookInstalled = ClaudeHookInstaller.isInstalled
+        }
 
-            Divider()
-
-            // MARK: PreToolUse hook
-            LabeledContent("Route dev servers through the app") {
-                Label(hookInstalled ? "Installed" : "Not installed",
-                      systemImage: hookInstalled ? "checkmark.seal.fill" : "circle")
-                    .foregroundStyle(hookInstalled ? Color.green : .secondary)
-                    .labelStyle(.titleAndIcon)
-            }
-            Text("Other Claude Code sessions are blocked from running `npm run dev` / `nuxt dev` / "
-                 + "builds directly and told to use `owl-monitor`, so every server is supervised here. "
-                 + "Adds a PreToolUse hook to ~/.claude/settings.json.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
+        Section {
+            LabeledContent {
                 if hookInstalled {
                     Button(role: .destructive) { runHook(ClaudeHookInstaller.uninstall) } label: {
                         Label("Uninstall hook", systemImage: "trash")
@@ -417,15 +452,29 @@ private struct ClaudeCodeSection: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+            } label: {
+                Text("Route dev servers through the app")
+                InstallState(installed: hookInstalled)
             }
             if let hookError {
                 Label(hookError, systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.red)
             }
+        } footer: {
+            Text("Other Claude Code sessions are blocked from running `npm run dev` / `nuxt dev` / "
+                 + "builds directly and told to use `owl-monitor`, so every server is supervised here. "
+                 + "Adds a PreToolUse hook to ~/.claude/settings.json.")
         }
-        .onAppear {
-            cliInstalled = CLIInstaller.isInstalled
-            hookInstalled = ClaudeHookInstaller.isInstalled
+    }
+
+    /// "Installed" (green seal) / "Not installed" — the row's subtitle. Symbol + word, never colour alone.
+    private struct InstallState: View {
+        let installed: Bool
+        var body: some View {
+            Label(installed ? "Installed" : "Not installed",
+                  systemImage: installed ? "checkmark.seal.fill" : "circle")
+                .foregroundStyle(installed ? Color.green : .secondary)
+                .labelStyle(.titleAndIcon)
         }
     }
 
@@ -451,21 +500,26 @@ private struct EnvSection: View {
     var body: some View {
         Section {
             ForEach($env) { $row in
+                // The grouped form's own field style (no bezels inside a bezelled row); the titles
+                // are hidden and the prompts stand in as placeholders.
                 HStack(spacing: 8) {
-                    TextField("KEY", text: $row.key)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(.body, design: .monospaced))
+                    TextField("Key", text: $row.key, prompt: Text("KEY"))
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
+                        .font(.body.monospaced())
                         .autocorrectionDisabled()
                         .frame(width: 150)
                     Text("=").foregroundStyle(.secondary)
-                    TextField("value", text: $row.value)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(.body, design: .monospaced))
+                    TextField("Value", text: $row.value, prompt: Text("value"))
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
+                        .font(.body.monospaced())
                         .autocorrectionDisabled()
-                    Button { env.removeAll { $0.id == row.id } } label: {
-                        Image(systemName: "minus.circle.fill")
+                    Button(role: .destructive) { env.removeAll { $0.id == row.id } } label: {
+                        Label("Remove Variable", systemImage: "minus.circle.fill")
                     }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
                     .help("Remove this variable")
                 }
             }
@@ -550,7 +604,7 @@ private struct ProjectSettings: View {
         let auto = Binding(get: { live.port == nil },
                            set: { isAuto in app.setPort(isAuto ? nil : (live.port ?? 3000), for: project.id) })
         return row(icon: "network", name: "Port", auto: auto) {
-            Text("auto").foregroundStyle(.secondary)
+            Text("Detected at launch").foregroundStyle(.secondary)
         } manual: {
             TextField("3000", value: Binding(get: { live.port }, set: { app.setPort($0, for: project.id) }),
                       format: .number.grouping(.never))
@@ -586,26 +640,29 @@ private struct ProjectSettings: View {
         }
     }
 
-    /// A settings row: label (left), the auto value or the manual control (right), and the Auto
-    /// switch. The switch alone carries the "auto" meaning — the word isn't repeated.
+    /// A settings row: label (left), then the auto value or the manual control and an "Auto"
+    /// checkbox (right) — a `Toggle` in a `LabeledContent` value is a checkbox on macOS, and a
+    /// titled checkbox says what it does without a separate legend.
     @ViewBuilder private func row<AutoValue: View, Manual: View>(
         icon: String, name: LocalizedStringKey, auto: Binding<Bool>,
         @ViewBuilder autoValue: () -> AutoValue, @ViewBuilder manual: () -> Manual
     ) -> some View {
-        HStack(spacing: 12) {
-            Label(name, systemImage: icon)
-            Spacer(minLength: 8)
-            // Layered, not inline: flipping the switch cross-fades the auto value into the manual
-            // control IN PLACE — side by side in the HStack they'd briefly shove each other sideways.
-            ZStack(alignment: .trailing) {
-                if auto.wrappedValue {
-                    autoValue().transition(.rise(reduceMotion: reduceMotion))
-                } else {
-                    manual().transition(.rise(reduceMotion: reduceMotion))
+        LabeledContent {
+            HStack(spacing: 12) {
+                // Layered, not inline: ticking Auto cross-fades the auto value into the manual
+                // control IN PLACE — side by side in the HStack they'd briefly shove each other sideways.
+                ZStack(alignment: .trailing) {
+                    if auto.wrappedValue {
+                        autoValue().transition(.rise(reduceMotion: reduceMotion))
+                    } else {
+                        manual().transition(.rise(reduceMotion: reduceMotion))
+                    }
                 }
+                Toggle("Auto", isOn: auto).toggleStyle(.checkbox)
             }
-            Toggle("", isOn: auto).labelsHidden().toggleStyle(.switch)
+            .animation(Motion.state(reduceMotion), value: auto.wrappedValue)
+        } label: {
+            Label(name, systemImage: icon)
         }
-        .animation(Motion.state(reduceMotion), value: auto.wrappedValue)
     }
 }
