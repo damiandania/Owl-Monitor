@@ -70,7 +70,7 @@ struct QuotaHUDView: View {
                 }
             }
         }
-        .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+        .font(.callout.weight(.semibold)).monospacedDigit()     // 12 pt: fits the notch bar's height
         .imageScale(.medium)
         .padding(.horizontal, compact ? 0 : 10)
         .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? nil : barHeight)
@@ -191,7 +191,7 @@ struct NotchStatusStrip: View {
             }
             if hiddenCount > 0 {
                 Text("+\(hiddenCount)")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.caption.weight(.bold)).fontDesign(.rounded)     // 10 pt, the legible minimum
                     .foregroundStyle(.white.opacity(0.72))
                     .frame(minWidth: 16)
                     .frame(height: 16)
@@ -208,7 +208,7 @@ struct NotchStatusStrip: View {
 
     private var pressureIcon: some View {
         Image(systemName: "exclamationmark.triangle.fill")
-            .font(.system(size: 11, weight: .bold))
+            .font(.subheadline.weight(.bold))
             .foregroundStyle(.yellow)
             .frame(width: 16, height: 16)
             .help("Machine under pressure")
@@ -462,7 +462,7 @@ final class QuotaHUDController {
         guard !popover.isShown else { return }
         // Built fresh on each open rather than once at launch. A hosting controller keeps its SwiftUI
         // graph live even while the popover is closed, and this menu observes nearly all of AppState
-        // plus a once-a-second TimelineView, so it was being re-rendered every second, unseen.
+        // plus self-updating timer texts (uptimes, the Keep Awake countdown), so it kept redrawing unseen.
         if popover.contentViewController == nil {
             popover.contentViewController = NSHostingController(
                 rootView: MenuBarView()

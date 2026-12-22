@@ -7,8 +7,8 @@ import SwiftUI
 /// and only for volume changes it sees itself: it drops `OSDManager` volume requests from other apps (its log
 /// says "Ignore OSD request for: standardDiscreteVolume"). An output with no volume of its own (an HDMI
 /// monitor) therefore never gets one. This draws a look-alike in the same place: a Liquid Glass card with the
-/// output's name, a speaker and a level bar, on the display under the pointer. A burst of changes (the
-/// Stream Dock dial) updates the card in place; it fades out 1.5 s after the last one.
+/// output's name, a speaker and a system progress bar for the level, on the display under the pointer. A
+/// burst of changes (the Stream Dock dial) updates the card in place; it fades out 1.5 s after the last one.
 @MainActor
 final class VolumeBanner {
     static let shared = VolumeBanner()
@@ -91,7 +91,7 @@ final class VolumeBanner {
 private struct VolumeBannerView: View {
     let model: VolumeBanner.Model
 
-    private var fraction: CGFloat { model.muted ? 0 : CGFloat(model.percent) / 100 }
+    private var fraction: Double { model.muted ? 0 : Double(model.percent) / 100 }
 
     private var symbol: String {
         if model.muted { return "speaker.slash.fill" }
@@ -106,20 +106,15 @@ private struct VolumeBannerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.device.isEmpty ? String(localized: "Volume") : model.device)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .lineLimit(1)
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.body.weight(.medium))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 20, alignment: .leading)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.primary.opacity(0.16))
-                        Capsule().fill(.primary).frame(width: geo.size.width * fraction)
-                    }
-                }
-                .frame(height: 6)
+                // A HUD keeps colour to a minimum: the plain system bar (no tint).
+                ProgressView(value: fraction)
             }
         }
         .foregroundStyle(.primary)

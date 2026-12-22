@@ -17,19 +17,19 @@ private struct MenuBarGlyphView: View {
     var body: some View {
         HStack(spacing: 6) {
             if underPressure {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12, weight: .bold))
+                Image(systemName: "exclamationmark.triangle.fill").font(.callout.weight(.bold))
                     .foregroundStyle(.yellow)
             }
             if !items.isEmpty {
                 HStack(spacing: 3) {
                     ForEach(items) { MenuBarGlyphRing(item: $0) }
-                    if hidden > 0 { Text("+\(hidden)").font(.system(size: 11, weight: .semibold)) }
+                    if hidden > 0 { Text("+\(hidden)").font(.subheadline.weight(.semibold)) }
                 }
                 .padding(.trailing, 2)
             }
             quota
         }
-        .font(.system(size: 13, weight: .medium)).monospacedDigit()
+        .font(.body.weight(.medium)).monospacedDigit()     // 13 pt, the menu bar's own text size
         .foregroundStyle(ink)
         .frame(height: 18)
         .fixedSize()

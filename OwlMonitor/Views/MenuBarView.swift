@@ -80,25 +80,25 @@ struct MenuBarView: View {
             return la != lb ? la : a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
 
-        TimelineView(.periodic(from: Date(), by: 1)) { _ in
-            VStack(alignment: .leading, spacing: 0) {
-                if projects.isEmpty {
-                    Text("No projects yet — add one in the window.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .padding(.vertical, 8)
-                }
-                ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
-                    if index > 0 { rowDivider }
-                    projectRow(project)
-                }
-                ForEach(external) { row in
-                    rowDivider
-                    MenuRow {
-                        IconTile(background: Color.indigo.opacity(0.2)) {
-                            Image(systemName: "xserve").foregroundStyle(.indigo)
-                        }
-                    } title: { Text(row.name) } subtitle: { Text("External · not supervised") } trailing: { EmptyView() }
-                }
+        // No TimelineView here: each uptime is a self-updating `Text(_:style: .timer)`, so only that
+        // text redraws every second, not every row.
+        VStack(alignment: .leading, spacing: 0) {
+            if projects.isEmpty {
+                Text("No projects yet — add one in the window.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            }
+            ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
+                if index > 0 { rowDivider }
+                projectRow(project)
+            }
+            ForEach(external) { row in
+                rowDivider
+                MenuRow {
+                    IconTile(background: AnyShapeStyle(Color.indigo.opacity(0.2))) {
+                        Image(systemName: "xserve").foregroundStyle(.indigo)
+                    }
+                } title: { Text(row.name) } subtitle: { Text("External · not supervised") } trailing: { EmptyView() }
             }
         }
     }
@@ -115,7 +115,7 @@ struct MenuBarView: View {
                     expandedOverride[project.id] = !isOpen
                 } label: {
                     MenuRow {
-                        IconTile(background: Color.primary.opacity(0.08)) {
+                        IconTile(background: AnyShapeStyle(.fill.secondary)) {
                             ProjectIconView(project: project, size: 22)
                                 .clipShape(RoundedRectangle(cornerRadius: 5))
                         }
@@ -126,12 +126,13 @@ struct MenuBarView: View {
                             Circle().fill(agg.color).frame(width: 6, height: 6)
                             Text(LocalizedStringKey(agg.label))
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 8, weight: .bold))
+                                .font(.caption.weight(.bold)).imageScale(.small)
                                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                         }
                     } trailing: { EmptyView() }
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
 
                 if let primary {
                     RoundActionButton(running: primary.status.showsStop,
@@ -146,7 +147,7 @@ struct MenuBarView: View {
                 }
                 .padding(.vertical, 7)
                 .padding(.horizontal, 10)
-                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(.leading, 48)
                 .padding(.bottom, 6)
                 .transition(.rise(reduceMotion: reduceMotion))
@@ -175,8 +176,8 @@ struct MenuBarView: View {
                 machineTile
             }
             if awakeChoicesShown {
-                KeepAwakeChoices { withAnimation(.snappy(duration: 0.22)) { awakeChoicesShown = false } }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                KeepAwakeChoices { withAnimation(Motion.state(reduceMotion)) { awakeChoicesShown = false } }
+                    .transition(.rise(reduceMotion: reduceMotion))
             }
             quotaChoice
             actionBar
@@ -187,44 +188,50 @@ struct MenuBarView: View {
         let s = app.systemSampler
         let gb = 1_073_741_824.0
         return VStack(alignment: .leading, spacing: 9) {
-            usageBar("CPU", percent: s.systemCPU)
-            usageBar("RAM", percent: s.systemMemPercent)
+            usageMeter("CPU", percent: s.systemCPU)
+            usageMeter("RAM", percent: s.systemMemPercent)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(PanelTile.shape.fill(PanelTile.fill))
+        .background(.fill.secondary, in: PanelTile.shape)
         .help(String(format: "CPU %.0f%% · Memory %.1f of %.0f GB in use",
                      s.systemCPU, s.systemMemUsed / gb, s.totalMem / gb))
     }
 
-    /// A labelled usage bar; it turns orange from 75 % and red from 90 %.
-    private func usageBar(_ title: String, percent: Double) -> some View {
+    /// A labelled capacity meter — the system level indicator (`Gauge`, `.linearCapacity`) — whose fill
+    /// turns orange from 75 % and red from 90 %; the percentage beside it means colour is never the only
+    /// cue. Not animated: it resamples every 2 s (see `Motion`).
+    private func usageMeter(_ title: String, percent: Double) -> some View {
         let value = min(max(percent, 0), 100)
         let tint: Color = value >= 90 ? .red : value >= 75 ? .orange : .primary
+        let reading = String(format: "%.0f%%", value)
         return HStack(spacing: 7) {
             Text(verbatim: title)
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 .frame(width: 24, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.12))
-                    Capsule().fill(tint.opacity(0.85)).frame(width: max(4, geo.size.width * value / 100))
-                }
-            }
-            .frame(height: 5)
-            Text(verbatim: String(format: "%.0f%%", value))
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .accessibilityHidden(true)
+            Gauge(value: value, in: 0...100) { EmptyView() }
+                .gaugeStyle(.linearCapacity)
+                .tint(tint)
+                .accessibilityLabel(Text(verbatim: title))
+                .accessibilityValue(Text(verbatim: reading))
+            Text(verbatim: reading)
+                .font(.subheadline.weight(.medium).monospacedDigit())
                 .frame(width: 30, alignment: .trailing)
+                .accessibilityHidden(true)
         }
     }
 
     /// Which quota the menu-bar item shows: two side-by-side choices with their reading; the chosen one
-    /// is lit and outlined in the accent colour.
+    /// is lit and outlined in the accent colour. Drawn rather than a `.bordered` button's `.tint`: that
+    /// tint greys out when the window isn't key, which the notch's popover usually isn't, so the choice
+    /// would vanish there.
     private var quotaChoice: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Quota in the Menu Bar")
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 .padding(.leading, 6)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 4) {
                 quotaOption(.claude)
                 quotaOption(.gpt)
@@ -232,22 +239,23 @@ struct MenuBarView: View {
         }
         .padding(.top, 8)
         .padding([.horizontal, .bottom], 4)
-        .background(PanelTile.shape.fill(PanelTile.fill))
+        .background(.fill.secondary, in: PanelTile.shape)
     }
 
     private func quotaOption(_ source: QuotaSource) -> some View {
         let selected = shownQuota == source
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button {
-            withAnimation(.snappy(duration: 0.22)) { shownQuota = source }
+            withAnimation(Motion.spatial(reduceMotion, .snappy(duration: 0.22))) { shownQuota = source }
             app.showQuota(source)
         } label: {
             HStack(spacing: 8) {
                 quotaLogo(source)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: source == .claude ? "Claude" : "GPT")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                     Text(quotaSubtitle(source))
-                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
@@ -256,15 +264,13 @@ struct MenuBarView: View {
             .frame(maxWidth: .infinity, minHeight: 42)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.14))
+                    shape.fill(.fill)
                         .strokeBorder(Color.accentColor, lineWidth: 1.5)
                         .matchedGeometryEffect(id: "selection", in: quotaSelection)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ModuleButtonStyle(shape: shape, filled: false))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(source == .claude ? "Show Claude quota in the menu bar" : "Show GPT quota in the menu bar")
     }
@@ -285,22 +291,24 @@ struct MenuBarView: View {
         }
     }
 
+    /// Standard bordered buttons in the system's large-control sizes: a capsule that opens the window
+    /// and an icon-only circle that quits.
     private var actionBar: some View {
         HStack(spacing: 8) {
             Button { app.bringMainWindowToFront() } label: {
                 Label("Open Owl Monitor", systemImage: "macwindow")
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(PanelButtonStyle(shape: Capsule()))
+            .buttonBorderShape(.capsule)
+            .buttonSizing(.flexible)
             Button { NSApp.terminate(nil) } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 32, height: 32)
+                Label("Quit Owl Monitor", systemImage: "power")
             }
-            .buttonStyle(PanelButtonStyle(shape: Circle()))
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.circle)
             .help("Quit Owl Monitor")
         }
+        .buttonStyle(.bordered)
+        .controlSize(.extraLarge)
         .padding(.top, 2)
     }
 
@@ -309,43 +317,52 @@ struct MenuBarView: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var rowDivider: some View { Divider().padding(.horizontal, 4) }
-
-    fileprivate static func uptime(since date: Date) -> String {
-        let s = Int(Date().timeIntervalSince(date))
-        if s < 60 { return "\(s)s" }
-        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
-        return "\(s / 3600)h \((s % 3600) / 60)m"
-    }
 }
 
-/// The footer's module fill and shape, shared by every module.
+/// The footer's module shape, shared by every module; modules fill it with `.fill.secondary`.
 private enum PanelTile {
     static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-    static let fill = Color.primary.opacity(0.08)
 }
 
-/// A filled button that brightens on hover and press.
-private struct PanelButtonStyle<S: Shape>: ButtonStyle {
+/// A Control Center-style module: a system-fill tile that lightens on hover, while lit (`lit`), and on
+/// press (the button's own `isPressed`). For the large two-line tiles, which a bordered button can't
+/// lay out; every plain push button in the panel is a standard `.bordered` one. Pure SwiftUI, like
+/// `.plain` — so it takes the first click in the notch's popover.
+private struct ModuleButtonStyle<S: Shape>: ButtonStyle {
     let shape: S
+    var filled = true
+    var lit = false
+
     func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration, shape: shape)
+        Face(configuration: configuration, shape: shape, filled: filled, lit: lit)
     }
 
     private struct Face: View {
         let configuration: ButtonStyleConfiguration
         let shape: S
+        let filled: Bool
+        let lit: Bool
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .foregroundStyle(.primary)
-                .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.22 : hovering ? 0.15 : 0.08)))
+                .background {
+                    ZStack {
+                        if filled { shape.fill(.fill.secondary) }
+                        if configuration.isPressed {
+                            shape.fill(.fill.secondary)
+                        } else if hovering || lit {
+                            shape.fill(.fill.quaternary)
+                        }
+                    }
+                }
                 .contentShape(shape)
                 .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(Motion.feedback, value: hovering)
         }
     }
 }
@@ -355,64 +372,63 @@ private struct PanelButtonStyle<S: Shape>: ButtonStyle {
 /// time left counts down.
 private struct KeepAwakeTile: View {
     @Environment(AppState.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var choicesShown: Bool
-    @State private var hovering = false
 
     var body: some View {
         let guardian = app.sleepGuard
         let active = guardian.isActive
         Button {
-            withAnimation(.snappy(duration: 0.22)) { choicesShown.toggle() }
+            withAnimation(Motion.state(reduceMotion)) { choicesShown.toggle() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(active ? Color.white : Color.primary)
+                    .font(.body.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(active ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
                     .frame(width: 32, height: 32)
-                    .background(Circle().fill(active ? Color.orange : Color.primary.opacity(0.12)))
+                    .background(active ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.fill), in: Circle())
+                    .animation(Motion.state(reduceMotion), value: active)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Keep Awake").font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    if active {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(verbatim: Self.status(until: guardian.activeUntil, now: context.date))
-                                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.orange)
-                        }
-                    } else {
-                        Text("Off").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
+                    Text("Keep Awake").font(.callout.weight(.semibold)).lineLimit(1)
+                    status(guardian)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(active ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(PanelTile.shape.fill(Color.primary.opacity(hovering || choicesShown ? 0.13 : 0.08)))
-            .contentShape(PanelTile.shape)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .buttonStyle(ModuleButtonStyle(shape: PanelTile.shape, lit: choicesShown))
         .help(active ? "Keep Awake is ON — the Mac won't sleep or dim its display"
                      : "Keep the Mac from sleeping or dimming its display")
     }
 
-    /// "1h 20m left", "12m left", "45s left", or "Until turned off".
-    static func status(until: Date?, now: Date) -> String {
-        guard let until else { return String(localized: "Until turned off") }
-        let s = max(0, Int(until.timeIntervalSince(now)))
-        let m = (s + 59) / 60       // rounded up: 15 minutes reads "15m" until a minute has passed
-        let time = m >= 60 ? "\(m / 60)h \(m % 60)m" : s >= 60 ? "\(m)m" : "\(s)s"
-        return String(localized: "\(time) left")
+    /// "Off", "Until turned off", or the time left as a live countdown ("14:59 left") — a timer text
+    /// that redraws itself each second, instead of a TimelineView re-running the whole tile.
+    @ViewBuilder private func status(_ guardian: SleepGuard) -> some View {
+        if !guardian.isActive {
+            Text("Off")
+        } else if let until = guardian.activeUntil {
+            // The range must not be inverted (a trap) if the deadline passed before the guard turned off.
+            Text("\(timerInterval: min(Date.now, until)...until, countsDown: true) left")
+        } else {
+            Text("Until turned off")
+        }
     }
 }
 
 /// Keep Awake's durations, laid out under its module. Buttons in the panel itself, not a pop-up menu:
 /// inside the notch's popover a menu's own window swallowed the first click and lost the choice (the
-/// popover closed while the menu was open).
+/// popover closed while the menu was open). Standard bordered capsules; `.bordered` is drawn by
+/// SwiftUI itself, like `.plain`, so it takes the first click there too.
 private struct KeepAwakeChoices: View {
     @Environment(AppState.self) private var app
     let done: () -> Void
 
-    private static let durations: [(label: String, help: LocalizedStringKey, seconds: TimeInterval?)] = [
+    private static let durations: [(label: String, name: LocalizedStringKey, seconds: TimeInterval?)] = [
         ("15m", "15 minutes", 15 * 60), ("30m", "30 minutes", 30 * 60), ("1h", "1 hour", 60 * 60),
         ("2h", "2 hours", 2 * 60 * 60), ("∞", "Until turned off", nil),
     ]
@@ -426,28 +442,28 @@ private struct KeepAwakeChoices: View {
                     guardian.enable(for: option.seconds)
                     done()
                 } label: {
-                    Text(verbatim: option.label)
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .frame(maxWidth: .infinity, minHeight: 30)
+                    Text(verbatim: option.label).monospacedDigit()
                 }
-                .buttonStyle(PanelButtonStyle(shape: Capsule()))
-                .help(option.help)
+                .help(option.name)
+                .accessibilityLabel(option.name)
             }
             if guardian.isActive {
                 Button {
                     guardian.disable()
                     done()
                 } label: {
-                    Text("Off")
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, minHeight: 30)
+                    Text("Off").foregroundStyle(.red)
                 }
-                .buttonStyle(PanelButtonStyle(shape: Capsule()))
                 .help("Let the Mac sleep again")
+                .accessibilityLabel("Turn Off Keep Awake")
             }
         }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .buttonSizing(.flexible)
+        .controlSize(.large)
         .padding(4)
-        .background(PanelTile.shape.fill(PanelTile.fill))
+        .background(.fill.secondary, in: PanelTile.shape)
     }
 }
 
@@ -459,13 +475,13 @@ private struct MenuRow<Icon: View, Title: View, Subtitle: View, Trailing: View>:
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        // Proportions taken from the system's menu-bar panels (docs/MENU-BAR.md): 54 pt rows,
-        // ~30 pt icon, 14 pt title over a 12 pt secondary subtitle, 32 pt round button.
+        // Proportions taken from the system's menu-bar panels (docs/MENU-BAR.md): 54 pt rows, a 32 pt
+        // icon tile, a body-size (13 pt) medium title over a callout (12 pt) secondary subtitle.
         HStack(spacing: 14) {
             icon
             VStack(alignment: .leading, spacing: 2) {
-                title.font(.system(size: 14, weight: .medium)).lineLimit(1)
-                subtitle.font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                title.font(.body.weight(.medium)).lineLimit(1)
+                subtitle.font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             trailing
@@ -478,7 +494,7 @@ private struct MenuRow<Icon: View, Title: View, Subtitle: View, Trailing: View>:
 
 /// The rounded-square icon tile at the start of each row.
 private struct IconTile<Content: View>: View {
-    var background: Color
+    var background: AnyShapeStyle
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -488,22 +504,25 @@ private struct IconTile<Content: View>: View {
     }
 }
 
-/// The round button on the right of a project row: start (play) or stop.
+/// The round button on the right of a project row: start (play) or stop — a standard bordered circle
+/// with an icon-only label, so VoiceOver still reads "Start" / "Stop".
 private struct RoundActionButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let running: Bool
     let help: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: running ? "stop.fill" : "play.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(running ? Color.red : Color.primary)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Color.primary.opacity(0.1)))
-                .contentShape(Circle())
+            Label(running ? "Stop" : "Start", systemImage: running ? "stop.fill" : "play.fill")
+                .foregroundStyle(running ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+                .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .controlSize(.extraLarge)
+        .animation(Motion.state(reduceMotion), value: running)
         .help(help)
         .padding(.trailing, 4)
     }
@@ -519,18 +538,23 @@ private struct ControlRowView: View {
         let showsStop = control.status.showsStop
         HStack(spacing: 6) {
             Image(systemName: control.icon).font(.caption2).foregroundStyle(.secondary).frame(width: 14)
+                .accessibilityHidden(true)
             Text(control.title).font(.subheadline).lineLimit(1)
             Text(LocalizedStringKey(control.status.label.isEmpty ? "Idle" : control.status.label))
                 .font(.caption.weight(.medium)).foregroundStyle(control.status.color).lineLimit(1)
             if let started = control.startedAt, showsStop {
-                Text("· \(MenuBarView.uptime(since: started))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                // A stopwatch that counts up by itself ("12:03", "1:02:05").
+                Text("· \(started, style: .timer)")
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    .help("Uptime")
             }
             if let port = control.port, showsStop {
                 Text(verbatim: "· :\(port)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button(action: control.onToggle) {
-                Image(systemName: showsStop ? "stop.fill" : "play.fill")
+                Label(showsStop ? "Stop" : "Start", systemImage: showsStop ? "stop.fill" : "play.fill")
+                    .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless).controlSize(.small)
             .help((showsStop ? "Stop " : "Start ") + control.title.lowercased())
