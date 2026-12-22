@@ -136,30 +136,3 @@ struct MetricChart: View {
         }
     }
 }
-
-/// A minimal, axis-less line+area chart for embedding a trend behind a compact tile. Not wired into
-/// the meter tiles by default — offered for callers that want an inline trend.
-struct Sparkline: View {
-    let points: [Double]
-    let color: Color
-    var height: CGFloat = 22
-    var filled: Bool = true
-
-    var body: some View {
-        Chart(Array(points.enumerated()), id: \.offset) { i, y in
-            LineMark(x: .value("i", i), y: .value("v", y))
-                .foregroundStyle(color)
-                .interpolationMethod(.monotone)
-            if filled {
-                AreaMark(x: .value("i", i), y: .value("v", y))
-                    .foregroundStyle(color.opacity(0.15))
-                    .interpolationMethod(.monotone)
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .frame(height: height)
-        .transaction { $0.animation = nil }
-    }
-}

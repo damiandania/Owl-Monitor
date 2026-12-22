@@ -1,40 +1,36 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct RootSplitView: View {
     @Environment(AppState.self) private var app
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The "Add Project" open panel — one per window, shared by the sidebar's + and the empty state.
+    @State private var importing = false
 
     var body: some View {
-        @Bindable var app = app
         NavigationSplitView {
-            ProjectSidebar()
+            ProjectSidebar(importing: $importing)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             detailTop
                 // Toolbar lives on the detail content (not the split-view root) so ToolbarSpacer
-                // actually splits the trailing items into separate Liquid Glass groups:
-                // 1) Keep Awake · 2) Open · 3) Settings + Doctor.
+                // splits the trailing items into separate Liquid Glass groups — three, the HIG's
+                // ceiling: 1) Keep Awake · 2) Open · 3) Doctor + History. Settings isn't here: it lives
+                // in the app menu (⌘,), where macOS users look for it.
                 .toolbar {
                     ToolbarSpacer(.flexible)
                     ToolbarItem {
-                        SleepGuardToggle()
+                        KeepAwakeMenu()
                     }
-                    // Hide the toolbar's auto glass wrapper for this item — it was a tall oval around
-                    // our narrow control. We draw our own CIRCULAR glass in the label instead.
-                    .sharedBackgroundVisibility(.hidden)
                     ToolbarSpacer(.fixed)
-                    // Build/worker/dev controls live in the dashboard card now (see RunControlRow).
+                    // Build/worker/dev controls live in the dashboard card (see RunControlButton).
                     ToolbarItem {
                         ProjectOpenGroup()
                     }
                     ToolbarSpacer(.fixed)
                     ToolbarItemGroup {
-                        Button { openWindow(id: "settings") } label: {
-                            Label("Settings", systemImage: "gearshape")
-                        }
-                        .help("App settings")
                         Button { openWindow(id: "doctor") } label: {
                             Label("Doctor", systemImage: "stethoscope")
                         }
@@ -46,7 +42,12 @@ struct RootSplitView: View {
                     }
                 }
         }
-        .navigationTitle("Owl Monitor")
+        // The window title names what's in it — the selected project — with its live state as the
+        // subtitle; the app's own name only when there's nothing selected.
+        .navigationTitle(app.selectedProject?.name ?? "Owl Monitor")
+        .navigationSubtitle(app.selectedProject.map(subtitle(for:)) ?? "")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.folder],
+                      allowsMultipleSelection: true) { app.importProjectFolders($0) }
         // A launch is likely soon after either of these: warm the login-shell PATH in the background
         // now, so pressing Start (or ⌘R) never freezes the window resolving it — see ShellEnvironment.
         .onChange(of: app.selectedProjectID) { ShellEnvironment.prefetch() }
@@ -55,84 +56,25 @@ struct RootSplitView: View {
         }
     }
 
-    /// Toolbar control for `AppState.sleepGuard`: clicking asks how long to keep the Mac from
-    /// sleeping or dimming its display, so a long build/dev session isn't interrupted. Session-only
-    /// — always starts off on launch, exactly like `caffeinate`.
-    private struct SleepGuardToggle: View {
-        @Environment(AppState.self) private var app
-
-        private static let durations: [(label: String, seconds: TimeInterval?)] = [
-            ("15 Minutes", 15 * 60),
-            ("30 Minutes", 30 * 60),
-            ("1 Hour", 60 * 60),
-            ("2 Hours", 2 * 60 * 60),
-            ("Indefinitely", nil),
-        ]
-
-        private static let diameter: CGFloat = 34   // match the height of the sibling toolbar buttons
-
-        var body: some View {
-            let active = app.sleepGuard.isActive
-            let activeUntil = app.sleepGuard.activeUntil
-            let totalDuration = app.sleepGuard.totalDuration
-            // The toolbar's own glass is hidden for this item (see `.sharedBackgroundVisibility`),
-            // so we draw a fixed-size square face + `.glassEffect(in: .circle)` — a guaranteed 1:1
-            // circular glass matching the other toolbar buttons' material. The cup uses the standard
-            // label colour when off (matching the code/folder icons) and turns orange when active,
-            // ringed by the orange countdown gauge.
-            Menu {
-                if active {
-                    Button("Turn Off", role: .destructive) { app.sleepGuard.disable() }
-                    Divider()
-                }
-                ForEach(Self.durations, id: \.label) { option in
-                    Button(option.label) { app.sleepGuard.enable(for: option.seconds) }
-                }
-            } label: {
-                ZStack {
-                    if active { ring(activeUntil: activeUntil, totalDuration: totalDuration) }
-                    Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(active ? Color.orange : Color.primary)
-                }
-                .frame(width: Self.diameter, height: Self.diameter)
-                .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)   // our glassEffect IS the background — no extra button chrome
-            .help(active ? "Keep Awake is ON — the Mac won't sleep or dim its display"
-                          : "Keep the Mac from sleeping or dimming its display")
+    /// Short live state for the window subtitle: the dev server's state (with its port), else a
+    /// serving preview, else a running build; empty when nothing is happening.
+    private func subtitle(for project: Project) -> String {
+        if let state = app.sessions[project.id]?.state {
+            if state.isActive { return state.label }
+            // The failure's own message can run to paragraphs — it's in the dashboard's popover.
+            if case .failed = state { return String(localized: "Server failed") }
         }
-
-        /// The orange countdown gauge, inset a hair so it hugs the circular rim. Timed → a faint
-        /// track with the remaining fraction over it; indefinite → one solid full ring. It fills
-        /// from the RIGHT (the `scaleEffect(x: -1)` mirror flips the default left-side drain), so the
-        /// arc drains down the right edge from 12 o'clock.
-        private func ring(activeUntil: Date?, totalDuration: TimeInterval?) -> some View {
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                let fraction = SleepGuard.remainingFraction(
-                    activeUntil: activeUntil, totalDuration: totalDuration, now: context.date)
-                ZStack {
-                    if let fraction {
-                        Circle().stroke(Color.orange.opacity(0.25), lineWidth: 2)
-                        Circle().trim(from: 0, to: fraction)
-                            .stroke(Color.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .scaleEffect(x: -1, y: 1)   // drain on the RIGHT, not the left
-                    } else {
-                        Circle().stroke(Color.orange, lineWidth: 2)
-                    }
-                }
-                .padding(1.5)
-                .allowsHitTesting(false)   // the menu underneath owns the taps
-            }
+        if let preview = app.previews[project.id]?.state, preview.isActive {
+            return String(localized: "Preview · \(preview.label)")
         }
+        if app.builds[project.id]?.isRunning == true { return String(localized: "Building…") }
+        return ""
     }
 
-    /// The detail stack: the selected project's header card (or a placeholder), the GLOBAL Activity
-    /// card, and — while something is running — the GLOBAL terminal as another card below, filling
-    /// the remaining height. All sit on the window-tinted base.
+    /// The detail stack: the selected project's header card (or the empty state), the GLOBAL
+    /// Activity card, and — while something is running — the GLOBAL terminal as another card below,
+    /// filling the remaining height. No background of its own: the window's shows through, so the
+    /// toolbar's scroll-edge effect separates it from the content.
     @ViewBuilder private var detailTop: some View {
         let showsTerminal = !app.sessions.isEmpty || !app.builds.isEmpty || !app.workers.isEmpty
             || !app.previews.isEmpty || app.systemUnderPressure
@@ -153,11 +95,7 @@ struct RootSplitView: View {
                         .id(project.id)
                         .transition(.rise(reduceMotion: reduceMotion))
                 } else {
-                    Label("No project selected — add one with + and pick it in the sidebar.",
-                          systemImage: "square.dashed")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .dmCard()
+                    noProjectSelected
                         .transition(.rise(reduceMotion: reduceMotion))
                 }
             }
@@ -172,6 +110,76 @@ struct RootSplitView: View {
         .animation(Motion.region(reduceMotion), value: showsTerminal)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// Empty state for the project slot. With no projects at all the obvious next step is adding
+    /// one, so it's offered right here; otherwise the sidebar is where to pick.
+    private var noProjectSelected: some View {
+        ContentUnavailableView {
+            Label("No Project Selected", systemImage: "square.dashed")
+        } description: {
+            Text(app.projects.isEmpty ? "Add a project folder to start monitoring it."
+                                      : "Pick a project in the sidebar.")
+        } actions: {
+            if app.projects.isEmpty {
+                Button("Add Project…") { importing = true }
+            }
+        }
+        // Its natural height, not the whole column: the Activity card stays where it always is.
+        .fixedSize(horizontal: false, vertical: true)
+        .dmCard()
+    }
+}
+
+/// Toolbar control for `AppState.sleepGuard`: a native pull-down whose items ask how long to keep the
+/// Mac from sleeping or dimming its display, so a long build/dev session isn't interrupted.
+/// Session-only — always starts off on launch, exactly like `caffeinate`. While it's on, the item is
+/// the toolbar's one prominent (orange) control: a status you should notice, and the cup fills.
+private struct KeepAwakeMenu: View {
+    @Environment(AppState.self) private var app
+
+    private static let durations: [(label: LocalizedStringKey, seconds: TimeInterval?)] = [
+        ("15 Minutes", 15 * 60),
+        ("30 Minutes", 30 * 60),
+        ("1 Hour", 60 * 60),
+        ("2 Hours", 2 * 60 * 60),
+        ("Indefinitely", nil),
+    ]
+
+    var body: some View {
+        let guardian = app.sleepGuard
+        let active = guardian.isActive
+        let menu = Menu {
+            if active {
+                Section(Self.statusLine(until: guardian.activeUntil)) {
+                    Button("Turn Off") { guardian.disable() }
+                }
+            }
+            Section("Keep Awake For") {
+                ForEach(Self.durations.indices, id: \.self) { i in
+                    let option = Self.durations[i]
+                    Button(option.label) { guardian.enable(for: option.seconds) }
+                }
+            }
+        } label: {
+            Label("Keep Awake", systemImage: active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .help(active ? Self.statusLine(until: guardian.activeUntil) + " — the Mac won't sleep or dim its display"
+                     : String(localized: "Keep the Mac from sleeping or dimming its display"))
+
+        // Two branches rather than a conditional style: `.glassProminent` has no "off" setting.
+        if active {
+            menu.buttonStyle(.glassProminent).tint(.orange)
+        } else {
+            menu
+        }
+    }
+
+    /// "Keep Awake is on until 14:30", or "… is on until turned off". The deadline rather than a
+    /// countdown: it never needs a timer to stay true.
+    static func statusLine(until: Date?) -> String {
+        guard let until else { return String(localized: "Keep Awake is on until turned off") }
+        return String(localized: "Keep Awake is on until \(until.formatted(date: .omitted, time: .shortened))")
     }
 }

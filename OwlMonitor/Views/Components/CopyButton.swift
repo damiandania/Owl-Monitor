@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// A small icon button that copies `text` to the clipboard and briefly flips to a green checkmark,
-/// popping once as it does, so the user gets clear feedback that it worked.
+/// A small round icon button that copies `text` to the clipboard and briefly flips to a green
+/// checkmark, popping once as it does, so the user gets clear feedback that it worked.
 struct CopyButton: View {
     let text: String
     var help: String = "Copy"
@@ -23,16 +23,19 @@ struct CopyButton: View {
                 copied = false
             }
         } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 11, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(copied ? Color.green : .secondary)
-                .frame(width: 26, height: 26)
-                .background(.quaternary, in: Circle())
-                .pop(when: copied)
-                .contentShape(Circle())
+            Label {
+                Text(copied ? "Copied" : "Copy")
+            } icon: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(copied ? Color.green : Color.secondary)
+            }
+            .labelStyle(.iconOnly)
+            .pop(when: copied)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .controlSize(.small)
         .help(copied ? "Copied!" : help)
         .animation(Motion.state(reduceMotion), value: copied)
     }

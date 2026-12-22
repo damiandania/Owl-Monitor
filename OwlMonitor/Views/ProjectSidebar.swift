@@ -1,10 +1,11 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ProjectSidebar: View {
     @Environment(AppState.self) private var app
-    @State private var importing = false
-    /// Parent-folder paths the user has collapsed. Empty ⇒ every group expanded (the default).
+    /// Shows the "Add Project" open panel — owned by the window (RootSplitView), which hosts the
+    /// window's one file importer, so the sidebar's + and the empty detail state share it.
+    @Binding var importing: Bool
+    /// Folder groups the user has collapsed. Empty ⇒ every group expanded (the default).
     @State private var collapsed: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -12,37 +13,48 @@ struct ProjectSidebar: View {
         @Bindable var app = app
 
         List(selection: $app.selectedProjectID) {
-            Section("Projects") {
-                // Flat rows (a folder header + its projects), NOT DisclosureGroups: on macOS a
-                // `List(selection:)` mis-lays-out a selected row nested in a DisclosureGroup — it
-                // renders it floating outside its group or overlapping another row. Collapsing is done
-                // by hand (chevron header + conditional rows), which keeps every selectable row a
-                // direct child of the section and sidesteps that bug.
-                ForEach(groups, id: \.id) { group in
-                    groupHeader(group)
-                    if !collapsed.contains(group.id) {
-                        ForEach(group.projects) { project in
-                            projectRow(project)
-                        }
+            // One native collapsible section per folder group: two levels at most (folder → project),
+            // the sidebar's own disclosure control, and every selectable row a direct child of its
+            // section — nesting them in a DisclosureGroup is what used to make `List(selection:)`
+            // mis-lay-out a selected row on macOS.
+            ForEach(groups, id: \.id) { group in
+                Section(isExpanded: expansion(of: group.id)) {
+                    ForEach(group.projects) { project in
+                        projectRow(project)
                     }
+                } header: {
+                    Text(group.name).help(group.id)
                 }
             }
-            // Last 5 notifications as a "Recent" section on the same card surface as Projects.
+            // Last 5 notifications as a "Recent" section on the same sidebar.
             NotificationsFeedView()
+        }
+        // Double-click (or Return) starts the project's server, and again stops it — the same toggle
+        // as the Dev button. The native primary action, so a single click still selects at once.
+        .contextMenu(forSelectionType: Project.ID.self) { ids in
+            if let project = project(in: ids) {
+                Button(isRunning(project) ? "Stop Server" : "Start Server") { toggleServer(project) }
+                Divider()
+                Button("Remove Project", role: .destructive) { app.removeProject(project.id) }
+            }
+        } primaryAction: { ids in
+            if let project = project(in: ids) { toggleServer(project) }
         }
         .overlay {
             if app.projects.isEmpty {
-                ContentUnavailableView(
-                    "No Projects",
-                    systemImage: "folder.badge.plus",
-                    description: Text("Click + to add a project folder. Configure it in Settings.")
-                )
+                ContentUnavailableView {
+                    Label("No Projects", systemImage: "folder.badge.plus")
+                } description: {
+                    Text("Add a project folder to start monitoring it.")
+                } actions: {
+                    Button("Add Project…") { importing = true }
+                }
             }
         }
         .toolbar {
             // .navigation sits past the sidebar toggle, which puts the owl at the head of the detail
-            // pane's toolbar — directly left of the window title, so the two read as one lockup. Hence
-            // no wordmark: the title beside it already says "Owl Monitor".
+            // pane's toolbar — directly left of the window title, as the app's mark beside the
+            // selected project's name.
             ToolbarItem(placement: .navigation) {
                 BrandMark(size: 18, showsWordmark: false)
             }
@@ -53,51 +65,38 @@ struct ProjectSidebar: View {
                 Button { importing = true } label: {
                     Label("Add Project", systemImage: "plus")
                 }
-            }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.folder],
-                      allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result {
-                for url in urls {
-                    let access = url.startAccessingSecurityScopedResource()
-                    // Adds the folder if it's a project, else every project found inside it.
-                    app.addProjects(under: url.path)
-                    if access { url.stopAccessingSecurityScopedResource() }
-                }
+                .help("Add a project folder…")
             }
         }
     }
 
-    /// One project row: icon · name · running dot. Selectable (tagged) and removable.
+    /// One project row: icon · name · running dot. Selectable (tagged); its actions are the list's
+    /// context menu and double-click.
     @ViewBuilder private func projectRow(_ project: Project) -> some View {
-        HStack(spacing: 8) {
-            ProjectIconView(project: project, size: 16)
-            Text(project.name).lineLimit(1)
-            if let st = app.session(for: project)?.state, st.isActive {
-                Spacer(minLength: 4)
-                // Running indicator: status tint (green = running, orange = launching, …).
-                // drawingGroup so the selected-row vibrancy can't darken it (see StatusDot).
-                StatusDot(color: st.tint, size: 9, drawingGroup: true)
-                    .help("Server: \(st.label)")
-                    // Pops in when the server starts; Reduce Motion keeps it to a plain fade.
-                    .transition(.pop(reduceMotion: reduceMotion))
+        let state = app.session(for: project)?.state
+        Label {
+            HStack(spacing: 8) {
+                Text(project.name).lineLimit(1)
+                if let state, state.isActive {
+                    Spacer(minLength: 4)
+                    // Running indicator: status tint (green = running, orange = launching, …) — a
+                    // fixed colour because it carries meaning. drawingGroup so the selected-row
+                    // vibrancy can't darken it (see StatusDot).
+                    StatusDot(color: state.tint, size: 9, drawingGroup: true, accessibilityLabel: state.label)
+                        .help("Server: \(state.label)")
+                        // Pops in when the server starts; Reduce Motion keeps it to a plain fade.
+                        .transition(.pop(reduceMotion: reduceMotion))
+                }
             }
+        } icon: {
+            // A favicon is the project's own picture; the framework symbol fallback takes the
+            // sidebar's accent tint like any other sidebar icon.
+            ProjectIconView(project: project, size: 16)
         }
         // Cross-fades the dot's colour (orange → green) and runs its enter/exit transition.
-        .animation(Motion.state(reduceMotion), value: app.session(for: project)?.state)
-        .padding(.leading, 14)   // indent under the folder header (DisclosureGroup used to do this)
-        // Double-click starts the project's server, and again stops it — the same toggle as the Dev
-        // button. `simultaneousGesture`, so the single click still selects the row immediately
-        // instead of waiting to see whether a second one follows.
-        .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture(count: 2).onEnded {
-            if app.session(for: project)?.state.isActive == true { app.stop(project) } else { app.launch(project) }
-        })
+        .animation(Motion.state(reduceMotion), value: state)
         .help("Double-click to start or stop the server")
         .tag(project.id)
-        .contextMenu {
-            Button("Remove", role: .destructive) { app.removeProject(project.id) }
-        }
     }
 
     /// Projects grouped by the folder the user dropped (`groupRoot`), falling back to the immediate
@@ -107,28 +106,25 @@ struct ProjectSidebar: View {
     /// component. Defined on AppState so ⌘1…⌘9 number projects in exactly this order.
     private var groups: [(id: String, name: String, projects: [Project])] { app.projectGroups }
 
-    /// A folder group header row: a chevron + folder label that toggles the group's collapsed state.
-    /// Not tagged, so `List(selection:)` never treats it as a selectable project.
-    @ViewBuilder private func groupHeader(_ group: (id: String, name: String, projects: [Project])) -> some View {
-        let isCollapsed = collapsed.contains(group.id)
-        HStack(spacing: 6) {
-            // One chevron that ROTATES (the standard disclosure motion) instead of swapping two
-            // glyphs. The animation is scoped to the chevron alone: animating the rows' insertion in
-            // a List(selection:) re-triggers the macOS layout bug described above.
-            Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 10)
-                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                .animation(Motion.spatial(reduceMotion), value: isCollapsed)
-            Label(group.name, systemImage: "folder")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { toggle(group.id) }
-        .help(group.id)
+    private func expansion(of id: String) -> Binding<Bool> {
+        Binding(
+            get: { !collapsed.contains(id) },
+            set: { expanded in
+                if expanded { collapsed.remove(id) } else { collapsed.insert(id) }
+            })
     }
 
-    private func toggle(_ id: String) {
-        if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
+    /// The project a context-menu / double-click acted on. The ids can also be a "Recent"
+    /// notification's (its rows live in the same list), which match no project and are ignored.
+    private func project(in ids: Set<Project.ID>) -> Project? {
+        app.projects.first { ids.contains($0.id) }
+    }
+
+    private func isRunning(_ project: Project) -> Bool {
+        app.session(for: project)?.state.isActive == true
+    }
+
+    private func toggleServer(_ project: Project) {
+        if isRunning(project) { app.stop(project) } else { app.launch(project) }
     }
 }

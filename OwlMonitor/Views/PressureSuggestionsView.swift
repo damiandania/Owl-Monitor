@@ -1,29 +1,34 @@
 import SwiftUI
 
-/// Shown above the server config when the machine is detected as stuck: a fast (Haiku) evaluation
-/// of which heavy/orphan processes are safe to kill, each with a red skull button that kills it.
+/// The terminal card's "System Pressure" pane, shown when the machine is detected as stuck: a fast
+/// (Haiku) evaluation of which heavy/orphan processes are safe to kill, each with a skull button that
+/// kills it.
 struct PressureSuggestionsView: View {
     @Environment(AppState.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                Text("System under pressure")
+                Label {
+                    Text("System under pressure")
+                } icon: {
+                    // The system warning colours (yellow sign, dark mark) read in both appearances;
+                    // the title itself stays primary, so it never depends on a tinted text colour.
+                    Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                }
+                .font(.callout.weight(.semibold))
                 Spacer()
                 if app.isEvaluatingPressure { ProgressView().controlSize(.mini) }
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.pressureAmber)
 
             Text(app.systemSampler.pressureReason)
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.secondary)
 
             if app.killSuggestions.isEmpty {
                 Text(app.isEvaluatingPressure ? "Finding processes to free up…"
                                               : "Nothing safe to kill automatically.")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
                 ForEach(app.killSuggestions) { rec in
                     row(rec)
@@ -32,35 +37,36 @@ struct PressureSuggestionsView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.yellow.opacity(0.13))
+        // Content tint, not glass: a pale warning wash, concentric with the terminal card around it.
+        .background(.yellow.opacity(0.13), in: .cardInset)
     }
 
     private func row(_ rec: ResourceAdvisor.Recommendation) -> some View {
-        HStack(spacing: 8) {
+        let title = rec.action == .stopDevServer
+            ? String(localized: "Stop the Dev Server")
+            : String(localized: "Kill \(rec.name) (pid \(rec.id))")
+        return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(rec.name).font(.caption.weight(.medium)).lineLimit(1)
-                Text(rec.reason).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                Text(rec.name).font(.callout.weight(.medium)).lineLimit(1)
+                Text(rec.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
             Button {
                 app.killSuggestion(rec)
             } label: {
-                Image("skull")
-                    .renderingMode(.template)
-                    .resizable()
-                    .frame(width: 15, height: 15)
+                Label {
+                    Text(title)
+                } icon: {
+                    Image("skull").renderingMode(.template).resizable().frame(width: 15, height: 15)
+                        .foregroundStyle(.red)
+                }
+                .labelStyle(.iconOnly)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            // Bordered, not prominent: there can be several of these, and a destructive action is
+            // never the view's emphasised one — the red skull already says what it does.
+            .buttonStyle(.bordered)
             .controlSize(.small)
-            .help(rec.action == .stopDevServer
-                  ? "Stop the dev server"
-                  : "Kill \(rec.name) (pid \(rec.id))")
+            .help(title)
         }
     }
-}
-
-extension Color {
-    /// Dark gold — readable "yellow-family" accent for text/icons on the light-yellow pressure UI.
-    static let pressureAmber = Color(red: 0.60, green: 0.45, blue: 0.0)
 }
