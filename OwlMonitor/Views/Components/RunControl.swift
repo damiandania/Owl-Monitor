@@ -82,7 +82,7 @@ extension AppState {
                 status: buildStatus(b), logLines: { b?.logLines ?? [] }, startedAt: b?.startedAt,
                 buildETA: project.lastBuildSeconds, isLive: b != nil,
                 port: nil, packageManager: project.packageManager.rawValue,
-                onToggle: { [weak self] in (b?.isRunning == true) ? b?.stop() : self?.runBuild(project) },
+                onToggle: { [weak self] in (b?.isRunning == true) ? b?.stop(cause: "from Owl Monitor") : self?.runBuild(project) },
                 onClose: { [weak self] in self?.closeBuild(id: project.id) }))
         }
 

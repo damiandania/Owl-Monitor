@@ -5,10 +5,11 @@ import SwiftUI
 struct ActivityView: View {
     @Environment(AppState.self) private var app
     @State private var percentOfMachine = false
-    /// Open by default: the process list is the point of this card. Still collapsible per session.
-    @State private var expanded = true
-    /// The timeline-charts accordion, sibling to the process list. Ephemeral like `expanded`.
-    @State private var chartsExpanded = false
+    /// Open by default: the process list is the point of this card. Remembered, and shared with
+    /// View ▸ Show/Hide Processes (`ViewCommands`).
+    @AppStorage(ViewCommands.processesKey) private var expanded = true
+    /// The timeline-charts accordion, sibling to the process list, with its own View menu item.
+    @AppStorage(ViewCommands.chartsKey) private var chartsExpanded = false
     /// Height of the process list, set by dragging the handle under it. Remembered across launches.
     @AppStorage("processListHeight") private var listHeight: Double = Self.defaultListHeight
     static let defaultListHeight: Double = 240
@@ -56,7 +57,7 @@ struct ActivityView: View {
                         Toggle("% of machine", isOn: $percentOfMachine)
                             .toggleStyle(.switch).controlSize(.mini)
                             .font(.caption).foregroundStyle(.secondary)
-                            .help("Show each process's CPU as a share of the whole machine instead of per-core")
+                            .help("Show CPU and memory as a share of the whole machine, instead of CPU per core and memory in GB")
                             // Only meaningful with the process list open — it arrives and leaves with it.
                             .transition(.pop(reduceMotion: reduceMotion))
                     }
@@ -86,34 +87,33 @@ struct ActivityView: View {
         let icon: String
     }
 
-    /// The meters to render, in the order the user configured in settings.
+    /// The meters turned on in Settings, always in the catalog's order: turning one off and on again
+    /// used to send it to the end.
     private var meters: [Meter] {
         let s = app.systemSampler
-        let gb = 1_073_741_824.0
-        func ratio(_ used: Double, _ total: Double) -> String {
-            String(format: "%.1f / %.0f GB", used / gb, total / gb)
-        }
-        return app.settings.bars.compactMap { id in
+        let shown = Set(app.settings.bars)
+        return AppSettings.allBars.map(\.id).filter(shown.contains).compactMap { id in
             switch id {
             case "cpu":
                 return Meter(id: id, title: "CPU", percent: s.systemCPU,
-                             detail: "\(Int(s.systemCPU))%", color: .blue, icon: "cpu.fill")
+                             detail: ValueText.percent(s.systemCPU), color: .blue, icon: "cpu.fill")
             case "memory":
-                return Meter(id: id, title: "Memory", percent: s.systemMemPercent,
-                             detail: ratio(s.systemMemUsed, s.totalMem), color: .indigo, icon: "memorychip.fill")
+                return Meter(id: id, title: String(localized: "Memory"), percent: s.systemMemPercent,
+                             detail: ValueText.memory(s.systemMemUsed, of: s.totalMem), color: .indigo, icon: "memorychip.fill")
             case "swap":
                 return Meter(id: id, title: "Swap", percent: s.systemSwapPercent,
-                             detail: s.systemSwapTotal > 0 ? ratio(s.systemSwapUsed, s.systemSwapTotal) : "off",
-                             color: .orange, icon: "arrow.left.arrow.right")
+                             detail: s.systemSwapTotal > 0 ? ValueText.memory(s.systemSwapUsed, of: s.systemSwapTotal)
+                                                           : String(localized: "None"),
+                             color: s.systemSwapTotal > 0 ? .orange : .secondary, icon: "arrow.left.arrow.right")
             case "load":
                 return Meter(id: id, title: "Load", percent: min(100, s.loadAverage / Double(s.coreCount) * 100),
-                             detail: String(format: "%.2f", s.loadAverage), color: .teal, icon: "speedometer")
+                             detail: ValueText.decimal(s.loadAverage, digits: 2), color: .teal, icon: "speedometer")
             case "devcpu":
                 return Meter(id: id, title: "Dev CPU", percent: min(100, s.devTreeCPU / Double(s.coreCount)),
-                             detail: "\(Int(s.devTreeCPU))%", color: .green, icon: "xserve")
+                             detail: ValueText.percent(s.devTreeCPU), color: .green, icon: "xserve")
             case "devmem":
                 return Meter(id: id, title: "Dev RAM", percent: s.totalMem > 0 ? s.devTreeMem / s.totalMem * 100 : 0,
-                             detail: String(format: "%.0f MB", s.devTreeMem / 1_048_576), color: .green, icon: "xserve")
+                             detail: ValueText.memory(s.devTreeMem), color: .green, icon: "xserve")
             case "temp":
                 let t = s.cpuTemperature
                 // Map °C onto the 0–100 bar with 90 °C = full, so 45 °C reads as exactly half.

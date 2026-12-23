@@ -94,7 +94,7 @@ struct AppSettingsView: View {
             if let p = app.projects.first(where: { $0.id == id }) {
                 ProjectSettings(project: p) { storedPane = Item.general.storageKey }
             } else {
-                ContentUnavailableView("Project removed", systemImage: "folder.badge.minus")
+                ContentUnavailableView("Project Removed", systemImage: "folder.badge.minus")
             }
         }
     }
@@ -107,7 +107,6 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            ClaudeCodeSection()
             Section {
                 Picker("Theme", selection: theme) {
                     ForEach(AppSettings.themes) { t in
@@ -126,11 +125,11 @@ private struct GeneralSettings: View {
                 Text("Appearance")
             }
             Section("Open in") {
-                Picker("Browser (Open)", selection: browser) {
-                    Text("System default").tag(String?.none)
+                Picker("Browser", selection: browser) {
+                    Text("System Default").tag(String?.none)
                     ForEach(app.installedBrowsers, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
-                Picker("Editor (Code)", selection: editor) {
+                Picker("Editor", selection: editor) {
                     ForEach(app.installedEditors, id: \.self) { Text($0).tag($0) }
                 }
             }
@@ -141,6 +140,18 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Show timeline charts", isOn: showCharts)
                     .controlSize(.mini)
+            }
+            Section("Menu bar") {
+                Toggle(isOn: showNotchBar) {
+                    Text("Show status beside the notch")
+                    Text("Your running projects and the AI quota, while the built-in display is the only one.")
+                }
+                .controlSize(.mini)
+                Toggle(isOn: showMenuBarItem) {
+                    Text("Show the menu-bar item with an external display")
+                    Text("It takes over from the notch when another display is connected.")
+                }
+                .controlSize(.mini)
             }
             Section("AI analysis") {
                 Picker("Model", selection: model) {
@@ -210,6 +221,16 @@ private struct GeneralSettings: View {
     }
     private var showCharts: Binding<Bool> {
         .init(get: { app.settings.showCharts }, set: { app.settings.showCharts = $0; app.persistSettings() })
+    }
+    private var showNotchBar: Binding<Bool> {
+        .init(get: { app.settings.showNotchBar }, set: {
+            app.settings.showNotchBar = $0; app.persistSettings(); app.statusDisplayDidChange?()
+        })
+    }
+    private var showMenuBarItem: Binding<Bool> {
+        .init(get: { app.settings.showMenuBarItem }, set: {
+            app.settings.showMenuBarItem = $0; app.persistSettings(); app.statusDisplayDidChange?()
+        })
     }
     private func barBinding(_ id: String) -> Binding<Bool> {
         .init(get: { app.settings.bars.contains(id) }, set: { on in
@@ -308,10 +329,10 @@ private struct NotificationsSettings: View {
                         Button("Open System Settings") { Self.openSystemNotificationSettings() }
                             .buttonStyle(.borderedProminent)
                     } label: {
-                        Label("Notifications are turned off in macOS", systemImage: "bell.slash.fill")
-                            .foregroundStyle(.orange)
-                        Text("Owl Monitor can't show banners until you allow them in "
-                             + "System Settings → Notifications.")
+                        Label { Text("Notifications are turned off in macOS") } icon: {
+                            Image(systemName: "bell.slash.fill").foregroundStyle(.orange)
+                        }
+                        Text("Owl Monitor can't show banners until you allow them in System Settings ▸ Notifications.")
                     }
                 }
             }
@@ -320,32 +341,31 @@ private struct NotificationsSettings: View {
                 // a regular switch for the primary setting, mini switches for the subordinate ones).
                 Toggle("Enable notifications", isOn: master)
             } footer: {
-                Text("Native banners for supervision events. Urgent ones (crash, failure, system "
-                     + "pressure) play a sound and can break through Focus; the rest are silent. The "
-                     + "last 5 also appear at the bottom of the sidebar.")
+                Text("Crashes, failures and memory pressure play a sound and can break through Focus; the rest are silent. The last 5 also appear at the bottom of the sidebar.")
             }
             Section("Categories") {
                 ForEach(NotificationCatalog.all, id: \.id) { c in
                     Toggle(isOn: categoryBinding(c.id)) {
-                        Label(c.label, systemImage: c.systemImage)
+                        Label(LocalizedStringKey(c.label), systemImage: c.systemImage)
                     }
                     .controlSize(.mini)
                     .disabled(!app.settings.notificationsEnabled)
                 }
             }
             Section {
-                TextField("https://hooks.slack.com/… or Discord webhook", text: webhookURL)
+                TextField("URL", text: webhookURL, prompt: Text(verbatim: "https://hooks.slack.com/…"))
                     .textContentType(.URL).autocorrectionDisabled()
                     .font(.body.monospaced())
                 if !app.settings.notifyWebhookURL.isEmpty && !WebhookNotifier.isValid(app.settings.notifyWebhookURL) {
-                    Label("Not a valid http(s) URL — won't be sent.", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
+                    Label { Text("Not a valid web address, so nothing is sent.") } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    .font(.caption)
                 }
             } header: {
                 Text("Webhook")
             } footer: {
-                Text("Also POST every enabled notification to this Slack/Discord/incoming webhook. "
-                     + "One JSON body carries both `text` (Slack) and `content` (Discord). Leave empty to disable.")
+                Text("Also sends every enabled notification to this Slack, Discord or other incoming webhook, as JSON with `text` and `content`. Leave it empty to turn it off.")
             }
         }
         .formStyle(.grouped)
@@ -389,155 +409,94 @@ private struct NotificationsSettings: View {
     }
 }
 
-// MARK: - Claude Code hook (install / uninstall)
-
-/// Lets the user install (or remove) the `owl-monitor` CLI and the global Claude Code hook that makes
-/// OTHER Claude sessions route dev servers through this app instead of launching them themselves.
-/// Shown first in General. The CLI comes first — it's what the hook tells agents to run.
-private struct ClaudeCodeSection: View {
-    @State private var cliInstalled = CLIInstaller.isInstalled
-    @State private var cliError: String?
-    @State private var hookInstalled = ClaudeHookInstaller.isInstalled
-    @State private var hookError: String?
-
-    var body: some View {
-        // Two sections, one per install: each row names the piece, says whether it's installed (the
-        // subtitle) and carries its Install / Uninstall button; the explanation is the footer.
-        Section {
-            LabeledContent {
-                if cliInstalled {
-                    Button(role: .destructive) { runCLI(CLIInstaller.uninstall) } label: {
-                        Label("Uninstall CLI", systemImage: "trash")
-                    }
-                } else {
-                    Button { runCLI(CLIInstaller.install) } label: {
-                        Label("Install CLI", systemImage: "terminal")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            } label: {
-                Text("Command-line tool (owl-monitor)")
-                InstallState(installed: cliInstalled)
-            }
-            if cliInstalled && !CLIInstaller.isOnPATH {
-                Label("`~/.local/bin` isn't on your PATH — add it so `owl-monitor` is found.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-            if let cliError {
-                Label(cliError, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.red)
-            }
-        } header: {
-            Text("Claude Code")
-        } footer: {
-            Text("Symlinks `owl-monitor` into `~/.local/bin`, pointing at the copy inside this app — so "
-                 + "the CLI always matches the running app. Drive builds/servers from any terminal, and "
-                 + "the hook below routes agents through it.")
-        }
-        .onAppear {
-            cliInstalled = CLIInstaller.isInstalled
-            hookInstalled = ClaudeHookInstaller.isInstalled
-        }
-
-        Section {
-            LabeledContent {
-                if hookInstalled {
-                    Button(role: .destructive) { runHook(ClaudeHookInstaller.uninstall) } label: {
-                        Label("Uninstall hook", systemImage: "trash")
-                    }
-                } else {
-                    Button { runHook(ClaudeHookInstaller.install) } label: {
-                        Label("Install hook", systemImage: "checkmark.shield")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            } label: {
-                Text("Route dev servers through the app")
-                InstallState(installed: hookInstalled)
-            }
-            if let hookError {
-                Label(hookError, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.red)
-            }
-        } footer: {
-            Text("Other Claude Code sessions are blocked from running `npm run dev` / `nuxt dev` / "
-                 + "builds directly and told to use `owl-monitor`, so every server is supervised here. "
-                 + "Adds a PreToolUse hook to ~/.claude/settings.json.")
-        }
-    }
-
-    /// "Installed" (green seal) / "Not installed" — the row's subtitle. Symbol + word, never colour alone.
-    private struct InstallState: View {
-        let installed: Bool
-        var body: some View {
-            Label(installed ? "Installed" : "Not installed",
-                  systemImage: installed ? "checkmark.seal.fill" : "circle")
-                .foregroundStyle(installed ? Color.green : .secondary)
-                .labelStyle(.titleAndIcon)
-        }
-    }
-
-    private func runCLI(_ action: () throws -> Void) {
-        do { try action(); cliError = nil } catch { cliError = error.localizedDescription }
-        cliInstalled = CLIInstaller.isInstalled
-    }
-
-    private func runHook(_ action: () throws -> Void) {
-        do { try action(); hookError = nil } catch { hookError = error.localizedDescription }
-        hookInstalled = ClaudeHookInstaller.isInstalled
-    }
-}
-
 // MARK: - Per-project
 
-/// Editor for a project's user-defined environment variables. Ordered rows (stable `id`), each a
-/// KEY/value pair; edits write straight back through the binding (persisted like every other
-/// per-project setting) and take effect on the next launch of any supervised run.
+/// Editor for a project's user-defined environment variables: a key/value table with + and − under it.
+/// Edits write straight back through the binding (persisted like every other per-project setting) and
+/// take effect on the next launch of any supervised run.
 private struct EnvSection: View {
     @Binding var env: [Project.EnvVar]
+    @State private var selection: Set<Project.EnvVar.ID> = []
+    /// The row whose key field takes the keyboard: the one just added.
+    @FocusState private var focusedKey: Project.EnvVar.ID?
 
     var body: some View {
         Section {
-            ForEach($env) { $row in
-                // The grouped form's own field style (no bezels inside a bezelled row); the titles
-                // are hidden and the prompts stand in as placeholders.
-                HStack(spacing: 8) {
-                    TextField("Key", text: $row.key, prompt: Text("KEY"))
-                        .labelsHidden()
-                        .multilineTextAlignment(.leading)
-                        .font(.body.monospaced())
-                        .autocorrectionDisabled()
-                        .frame(width: 150)
-                    Text("=").foregroundStyle(.secondary)
-                    TextField("Value", text: $row.value, prompt: Text("value"))
-                        .labelsHidden()
-                        .multilineTextAlignment(.leading)
-                        .font(.body.monospaced())
-                        .autocorrectionDisabled()
-                    Button(role: .destructive) { env.removeAll { $0.id == row.id } } label: {
-                        Label("Remove Variable", systemImage: "minus.circle.fill")
+            VStack(spacing: 0) {
+                Table(env, selection: $selection) {
+                    TableColumn("Key") { row in
+                        TextField("Key", text: field(row.id, \.key), prompt: Text(verbatim: "KEY"))
+                            .labelsHidden()
+                            .font(.body.monospaced())
+                            .focused($focusedKey, equals: row.id)
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Remove this variable")
+                    .width(min: 120, ideal: 190)
+                    TableColumn("Value") { row in
+                        TextField("Value", text: field(row.id, \.value), prompt: Text("Value"))
+                            .labelsHidden()
+                            .font(.body.monospaced())
+                    }
                 }
-            }
-            Button { env.append(Project.EnvVar(key: "", value: "")) } label: {
-                Label("Add variable", systemImage: "plus")
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .tableStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .frame(height: 30 + 28 * CGFloat(min(max(env.count, 2), 8)))
+                .overlay {
+                    if env.isEmpty { Text("No variables").foregroundStyle(.secondary).padding(.top, 28) }
+                }
+                .contextMenu(forSelectionType: Project.EnvVar.ID.self) { ids in
+                    if !ids.isEmpty { Button("Remove", role: .destructive) { remove(ids) } }
+                }
+                .onDeleteCommand { remove(selection) }
+
+                Divider()
+                HStack(spacing: 2) {
+                    Button(action: add) { Label("Add Variable", systemImage: "plus").frame(width: 22, height: 20) }
+                        .help("Add a variable")
+                    Button { remove(selection) } label: {
+                        Label("Remove Variable", systemImage: "minus").frame(width: 22, height: 20)
+                    }
+                    .help("Remove the selected variables")
+                    .disabled(selection.isEmpty)
+                    Spacer()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .padding(.top, 6)
             }
         } header: {
             Text("Environment")
         } footer: {
-            Text("Injected into the dev server, preview, build, and worker on their next launch. "
-                 + "The app's own PORT / NODE_OPTIONS override a variable of the same name.")
+            Text("Used by the dev server, preview, build and worker the next time each one starts. Owl Monitor's own PORT and NODE_OPTIONS win over a variable with the same name.")
         }
+    }
+
+    private func add() {
+        let new = Project.EnvVar(key: "", value: "")
+        env.append(new)
+        selection = [new.id]
+        focusedKey = new.id
+    }
+
+    private func remove(_ ids: Set<Project.EnvVar.ID>) {
+        env.removeAll { ids.contains($0.id) }
+        selection.subtract(ids)
+    }
+
+    private func field(_ id: Project.EnvVar.ID, _ path: WritableKeyPath<Project.EnvVar, String>) -> Binding<String> {
+        Binding(get: { env.first { $0.id == id }?[keyPath: path] ?? "" },
+                set: { new in
+                    guard let i = env.firstIndex(where: { $0.id == id }) else { return }
+                    env[i][keyPath: path] = new
+                })
     }
 }
 
 private struct ProjectSettings: View {
     @Environment(AppState.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.undoManager) private var undoManager
     let project: Project
     let onRemoved: () -> Void
 
@@ -555,14 +514,16 @@ private struct ProjectSettings: View {
             EnvSection(env: Binding(get: { live.env }, set: { app.setEnv($0, for: project.id) }))
             Section {
                 LabeledContent("Folder") {
-                    Text(live.path).foregroundStyle(.secondary)
+                    Text(verbatim: (live.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 Button(role: .destructive) {
-                    app.removeProject(project.id); onRemoved()
+                    app.removeProject(project.id, undoManager: undoManager); onRemoved()
                 } label: {
-                    Label("Remove project", systemImage: "trash")
+                    Label("Remove Project", systemImage: "trash")
                 }
+            } footer: {
+                Text("Takes the project off the list and stops what it's running. Nothing is deleted from disk, and Edit ▸ Undo brings it back.")
             }
         }
         .formStyle(.grouped)
@@ -577,7 +538,7 @@ private struct ProjectSettings: View {
         return row(icon: "memorychip.fill", name: "Memory", auto: auto) {
             Text("\(app.effectiveMemoryGB(for: live)) GB").foregroundStyle(.secondary)
         } manual: {
-            Picker("", selection: Binding(get: { live.memoryGB },
+            Picker("Memory", selection: Binding(get: { live.memoryGB },
                                           set: { app.setMemoryGB($0, for: project.id) })) {
                 ForEach(1...max(systemMaxGB, live.memoryGB), id: \.self) { Text("\($0) GB").tag($0) }
             }
@@ -592,7 +553,7 @@ private struct ProjectSettings: View {
         return row(icon: "hammer", name: "Build memory", auto: auto) {
             Text("\(app.effectiveBuildMemoryGB(for: live)) GB").foregroundStyle(.secondary)
         } manual: {
-            Picker("", selection: Binding(get: { live.buildMemoryGB },
+            Picker("Build memory", selection: Binding(get: { live.buildMemoryGB },
                                           set: { app.setBuildMemoryGB($0, for: project.id) })) {
                 ForEach(1...max(systemMaxGB, live.buildMemoryGB), id: \.self) { Text("\($0) GB").tag($0) }
             }
@@ -606,8 +567,8 @@ private struct ProjectSettings: View {
         return row(icon: "network", name: "Port", auto: auto) {
             Text("Detected at launch").foregroundStyle(.secondary)
         } manual: {
-            TextField("3000", value: Binding(get: { live.port }, set: { app.setPort($0, for: project.id) }),
-                      format: .number.grouping(.never))
+            TextField("Port", value: Binding(get: { live.port }, set: { app.setPort($0, for: project.id) }),
+                      format: .number.grouping(.never), prompt: Text(verbatim: "3000"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder).frame(width: 74)
         }
@@ -621,18 +582,20 @@ private struct ProjectSettings: View {
         return row(icon: "stethoscope", name: "Health path", auto: auto) {
             Text("/").foregroundStyle(.secondary)
         } manual: {
-            TextField("/health", text: Binding(get: { live.healthPath ?? "" },
-                                               set: { app.setHealthPath($0, for: project.id) }))
+            TextField("Health path", text: Binding(get: { live.healthPath ?? "" },
+                                                   set: { app.setHealthPath($0, for: project.id) }),
+                      prompt: Text(verbatim: "/health"))
+                .labelsHidden()
                 .textFieldStyle(.roundedBorder).frame(width: 120)
         }
     }
 
     private var packageRow: some View {
         let auto = Binding(get: { live.packageManagerAuto }, set: { app.setPackageManagerAuto($0, for: project.id) })
-        return row(icon: "shippingbox", name: "Package", auto: auto) {
+        return row(icon: "shippingbox", name: "Package manager", auto: auto) {
             Text(live.packageManager.rawValue).foregroundStyle(.secondary)
         } manual: {
-            Picker("", selection: Binding(get: { live.packageManager },
+            Picker("Package manager", selection: Binding(get: { live.packageManager },
                                           set: { app.setPackageManager($0, for: project.id) })) {
                 ForEach(PackageManager.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }

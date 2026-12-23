@@ -14,18 +14,17 @@ enum NotificationSeverity: Sendable { case urgent, passive }
 /// Which set of interactive buttons (UNNotificationCategory) to attach.
 enum NotificationAction: String, Sendable {
     case none           // no buttons
-    case restartOpen    // crash / failed → "Restart" + "Open"
-    case openLogs       // build failed   → "Open logs"
-    case open           // pressure       → "Open"
-    case freeMemory     // low memory at launch → "Stop Other Servers" + "Open"
+    case restart        // crash / failed → "Restart" + "Open Logs" (the server's)
+    case openLogs       // build failed   → "Open Logs" (the build's)
+    case freeMemory     // low memory at launch → "Stop Other Servers"
+    // No button that only opens the app: clicking the banner itself does that.
 
     /// The registered `UNNotificationCategory` identifier (nil = no buttons).
     var categoryIdentifier: String? {
         switch self {
         case .none:        return nil
-        case .restartOpen: return "RESTART_OPEN"
+        case .restart:     return "RESTART_LOGS"
         case .openLogs:    return "OPEN_LOGS"
-        case .open:        return "OPEN"
         case .freeMemory:  return "FREE_MEMORY"
         }
     }

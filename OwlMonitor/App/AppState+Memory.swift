@@ -19,7 +19,7 @@ extension AppState {
             floorGB: preview ? project.previewHeapFloorGB : project.devHeapFloorGB,
             systemGB: systemRAMGB, otherServers: others)
         if gb < learned {
-            AppLog.shared.event("Heap budget: \(project.name)\(preview ? " preview" : "") gets \(gb) GB (learned \(learned) GB) — \(others) other server(s) in \(systemRAMGB) GB RAM")
+            AppLog.shared.event("Heap budget: the \(preview ? "preview" : "dev server") gets \(gb) GB (learned \(learned) GB) — \(others) other server(s) share \(systemRAMGB) GB RAM", project: project)
         }
         return gb
     }
@@ -41,7 +41,7 @@ extension AppState {
     /// every launch carries (`OrphanReaper`), never by folder or command line, so the user's editor,
     /// terminals and Claude sessions in that folder are safe. The project itself is kept (that is
     /// `remove`). Returns immediately; the trees finish dying within ~2 s (SIGTERM, then SIGKILL).
-    func forceClose(_ project: Project) async -> (closed: [String], orphans: Int) {
+    func forceClose(_ project: Project, cause: String = "from Owl Monitor") async -> (closed: [String], orphans: Int) {
         let id = project.id
         var closed: [String] = []
         if sessions[id]?.state.isActive == true { closed.append("server") }
@@ -49,10 +49,11 @@ extension AppState {
         if workers[id]?.isRunning == true { closed.append("worker") }
         if builds[id]?.isRunning == true { closed.append("build") }
 
-        closeServer(id: id)
-        closePreview(id: id)
-        closeWorker(id: id)
-        closeBuild(id: id)
+        let why = "force close (\(cause))"
+        closeServer(id: id, cause: why)
+        closePreview(id: id, cause: why)
+        closeWorker(id: id, cause: why)
+        closeBuild(id: id, cause: why)
         lastConnectionAt["dev:\(id)"] = nil
         lastConnectionAt["preview:\(id)"] = nil
 
@@ -63,7 +64,8 @@ extension AppState {
             OrphanReaper.scan(supervised: supervised).filter { $0.projectID == id }
         }.value
         OrphanReaper.reap(orphans)
-        AppLog.shared.event("Force close: \(project.name) — closed \(closed.isEmpty ? "nothing running" : closed.joined(separator: ", ")), reaped \(orphans.count) orphan(s)")
+        AppLog.shared.event("Force close: closed \(closed.isEmpty ? "nothing running" : closed.joined(separator: ", ")), reaped \(orphans.count) orphan(s)",
+                            project: project, cause: cause)
         return (closed, orphans.count)
     }
 
@@ -128,16 +130,15 @@ extension AppState {
         let isPreview = key.hasPrefix("preview:")
         let project = session.project
         let mb = (session.history.last?.treeMem ?? 0) / 1_048_576
-        let freed = mb >= 1024 ? String(format: "%.1f GB", mb / 1024) : "\(Int(mb)) MB"
-        session.stop()
-        lastConnectionAt[key] = nil
+        let freed = ValueText.memory(session.history.last?.treeMem ?? 0)
         let span = minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes) min"
-        AppLog.shared.event("Idle auto-stop: \(project.name)\(isPreview ? " preview" : "") after \(span) — ~\(Int(mb)) MB")
+        session.stop(cause: "idle for \(span): no browser tab or output (~\(Int(mb)) MB freed)")
+        lastConnectionAt[key] = nil
         route(NotificationItem(
-            title: "Stopped idle \(project.name)\(isPreview ? " preview" : "")",
-            body: "No browser tab or output for \(span) — freed about \(freed). "
-                + (isPreview ? "Start it again from Owl Monitor." : "Restart brings it back."),
+            title: isPreview ? String(localized: "Stopped the idle preview of \(project.name)")
+                             : String(localized: "Stopped idle \(project.name)"),
+            body: String(localized: "No browser tab or output for \(span). Freed about \(freed) of memory."),
             category: .pressure, severity: .passive, projectID: project.id,
-            action: isPreview ? .open : .restartOpen))
+            action: isPreview ? .none : .restart))
     }
 }

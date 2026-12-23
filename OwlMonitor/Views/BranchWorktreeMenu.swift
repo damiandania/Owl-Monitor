@@ -14,7 +14,8 @@ struct BranchWorktreeMenu: View {
     @State private var worktrees: [GitInfo.Worktree] = []
     @State private var branches: [String] = []
     @State private var showNewSheet = false
-    @State private var actionError: String?
+    /// The switch that failed: the branch asked for and git's own message.
+    @State private var failedSwitch: (branch: String, message: String)?
     @State private var refreshToken = 0   // bumped to force a re-read of the on-disk branch
     @State private var lastListReload = Date.distantPast   // throttles the on-open list refresh
 
@@ -55,10 +56,10 @@ struct BranchWorktreeMenu: View {
                     Task { await reload() }
                 }
             }
-            .alert("Git", isPresented: errorBinding) {
+            .alert("Couldn't switch to \(failedSwitch?.branch ?? "")", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(actionError ?? "")
+                Text(failedSwitch?.message ?? "")
             }
         }
     }
@@ -117,7 +118,7 @@ struct BranchWorktreeMenu: View {
     }
 
     private var errorBinding: Binding<Bool> {
-        Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
+        Binding(get: { failedSwitch != nil }, set: { if !$0 { failedSwitch = nil } })
     }
 
     /// `git switch` in place. On failure (dirty tree, branch live elsewhere) surface git's message;
@@ -126,7 +127,7 @@ struct BranchWorktreeMenu: View {
         let repo = project.path
         Task {
             let err = await Task.detached { GitInfo.switchBranch(repoPath: repo, to: branch) }.value
-            if let err { actionError = err } else { refreshToken += 1; await reload() }
+            if let err { failedSwitch = (branch, err) } else { refreshToken += 1; await reload() }
         }
     }
 

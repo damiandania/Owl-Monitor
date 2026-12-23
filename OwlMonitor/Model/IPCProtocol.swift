@@ -13,6 +13,8 @@ struct IPCRequest: Codable, Sendable {
     var refresh: Bool?       // quota: re-read the providers and wait for fresh numbers
     var force: Bool?         // stop: close EVERYTHING for the project (see AppState.forceClose)
     var value: Int?          // volume set: the percent
+    /// Who sent it, for the app's activity log: "Claude Code in ~/Dev/Portfolio", "Terminal in ~/x".
+    var caller: String?
 }
 
 struct IPCServerInfo: Codable, Sendable {
@@ -62,6 +64,9 @@ struct IPCServerInfo: Codable, Sendable {
     var buildElapsed: Double? = nil
     /// Expected total build seconds (the last successful build's duration), for an ETA.
     var buildETA: Double? = nil
+    /// The server's last start or stop, with its time and cause, e.g. "stopped 2026-12-23 10:14:05 —
+    /// the build of Portfolio paused it for RAM". The whole story: `owl-monitor activity <path>`.
+    var lastChange: String? = nil
 }
 
 struct IPCMessage: Codable, Sendable {

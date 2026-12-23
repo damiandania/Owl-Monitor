@@ -23,9 +23,9 @@ func cls(_ e: SupervisionEvent) -> (NotificationCategory, NotificationSeverity, 
     NotificationPolicy.classify(e)
 }
 do { let (c, sev, a) = cls(.crashed(project: "x", code: 1))
-     check(c == .failures && sev == .urgent && a == .restartOpen, "crashed → failures/urgent/restartOpen") }
+     check(c == .failures && sev == .urgent && a == .restart, "crashed → failures/urgent/restart") }
 do { let (c, sev, a) = cls(.failed(project: "x", reason: "boom"))
-     check(c == .failures && sev == .urgent && a == .restartOpen, "failed → failures/urgent/restartOpen") }
+     check(c == .failures && sev == .urgent && a == .restart, "failed → failures/urgent/restart") }
 do { let (c, sev, a) = cls(.oomRetry(project: "x", newHeapGB: 8))
      check(c == .failures && sev == .passive && a == .none, "oomRetry → failures/passive/none") }
 do { let (c, sev, _) = cls(.hung(project: "x"))
@@ -40,14 +40,14 @@ do { let (c, sev, a) = cls(.buildFinished(project: "x", success: false))
 // --- make: title/body + carries the classification ---
 let item = NotificationPolicy.make(from: .crashed(project: "Web", code: 9), projectID: nil)
 check(item.title == "Dev server crashed" && item.body.contains("code 9"), "make: crashed title/body")
-check(item.category == .failures && item.severity == .urgent && item.action == .restartOpen, "make: carries classification")
+check(item.category == .failures && item.severity == .urgent && item.action == .restart, "make: carries classification")
 let oom = NotificationPolicy.make(from: .oomRetry(project: "Api", newHeapGB: 6), projectID: nil)
 check(oom.body.contains("6 GB"), "make: oomRetry mentions the new heap")
 
 // --- machine-pressure factories ---
 let pressure = NotificationPolicy.machineUnderPressure(reason: "swap full")
-check(pressure.category == .pressure && pressure.severity == .urgent && pressure.action == .open
-      && pressure.body == "swap full", "machineUnderPressure: urgent/open, carries reason")
+check(pressure.category == .pressure && pressure.severity == .urgent && pressure.action == .none
+      && pressure.body == "swap full", "machineUnderPressure: urgent, no button, carries reason")
 check(NotificationPolicy.machineUnderPressure(reason: "").body == "The machine is stuck.",
       "machineUnderPressure: empty reason → default body")
 let cleared = NotificationPolicy.pressureCleared()
@@ -58,7 +58,7 @@ check(orphan1.title == "Closed orphaned dev process" && orphan1.severity == .pas
 check(NotificationPolicy.orphansClosed(count: 2, names: "node, vite").title == "Closed orphaned dev processes",
       "orphansClosed(2): plural title")
 let extBuild = NotificationPolicy.externalProcessDetected(name: "MiddleSpace · build", isBuild: true)
-check(extBuild.category == .pressure && extBuild.severity == .passive && extBuild.action == .open
+check(extBuild.category == .pressure && extBuild.severity == .passive && extBuild.action == .none
       && extBuild.title == "Unsupervised build detected", "externalProcessDetected(build): pressure/passive, build title")
 check(NotificationPolicy.externalProcessDetected(name: "MiddleSpace :3000", isBuild: false).title
       == "Unsupervised dev server detected", "externalProcessDetected(server): server title")
@@ -81,7 +81,7 @@ MainActor.assumeIsolated {
         PersistedEvent(id: UUID(), date: when, category: .failures, urgent: true,
                        title: title, body: "b", projectID: nil, projectName: "P")
     }
-    let store = EventStore(directory: tmp, maxBytes: 2_000_000)
+    let store = EventStore(directory: tmp)
     check(store.load().isEmpty, "events: empty before any append")
     let t0 = Date()
     store.append(ev("first", t0))
@@ -91,11 +91,32 @@ MainActor.assumeIsolated {
     check(loaded.first?.title == "second", "events: newest-first ordering")
     check(loaded.first?.projectName == "P" && loaded.first?.category == .failures, "events: fields round-trip")
 
-    // Rotation: a tiny cap forces a roll to events.jsonl.1; load() still spans the boundary.
-    let small = EventStore(directory: tmp.appendingPathComponent("rot"), maxBytes: 200)
-    for i in 0..<50 { small.append(ev("e\(i)", t0.addingTimeInterval(Double(i)))) }
-    check(FileManager.default.fileExists(atPath: small.fileURL.path + ".1"), "events: rotated to .1 past cap")
-    check(small.load().count >= 2, "events: history spans the rotation boundary")
+    // Cap: never more than `limit` events on disk; the oldest go first.
+    let capDir = tmp.appendingPathComponent("cap", isDirectory: true)
+    let small = EventStore(directory: capDir, limit: 5)
+    for i in 0..<12 { small.append(ev("e\(i)", t0.addingTimeInterval(Double(i)))) }
+    let kept = small.load()
+    check(kept.count == 5, "events: capped at the limit (got \(kept.count))")
+    check(kept.first?.title == "e11" && kept.last?.title == "e7", "events: the newest are kept, newest first")
+    let fileLines = ((try? String(contentsOf: small.fileURL, encoding: .utf8)) ?? "").split(separator: "\n").count
+    check(fileLines == 5, "events: the file itself holds only the limit (got \(fileLines))")
+    check(EventStore(directory: capDir, limit: 5).load().count == 5, "events: a reopened store keeps the cap")
+
+    // An old rolled events.jsonl.1 is folded in once and only the newest `limit` survive.
+    let oldDir = tmp.appendingPathComponent("old", isDirectory: true)
+    try? FileManager.default.createDirectory(at: oldDir, withIntermediateDirectories: true)
+    let enc = JSONEncoder()
+    func jsonl(_ range: Range<Int>) -> String {
+        range.map { String(data: try! enc.encode(ev("o\($0)", t0.addingTimeInterval(Double($0)))), encoding: .utf8)! }
+            .joined(separator: "\n") + "\n"
+    }
+    try? jsonl(0..<8).write(to: oldDir.appendingPathComponent("events.jsonl.1"), atomically: true, encoding: .utf8)
+    try? jsonl(8..<11).write(to: oldDir.appendingPathComponent("events.jsonl"), atomically: true, encoding: .utf8)
+    let folded = EventStore(directory: oldDir, limit: 6)
+    check(!FileManager.default.fileExists(atPath: folded.fileURL.path + ".1"), "events: the old .1 file is gone")
+    let foldedEvents = folded.load()
+    check(foldedEvents.count == 6 && foldedEvents.first?.title == "o10" && foldedEvents.last?.title == "o5",
+          "events: old + current folded, newest 6 kept (got \(foldedEvents.map(\.title)))")
 }
 
 // --- WebhookNotifier: URL validation + Slack/Discord-compatible payload (pure) ---

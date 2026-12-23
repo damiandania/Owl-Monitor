@@ -49,5 +49,14 @@ chk(!n3.noLaunch && n3.args == ["awake", "status"], "without it nothing changes"
 chk(DMParse.parse(Array(n1.args.dropFirst()), boolFlags: ["--json"], allowGB: false).error == nil,
     "the command's own parser never sees --no-launch")
 
+// Integer flags (`activity -n 20`): either form, any position; a bad value fails loudly.
+let i1 = DMParse.parse(["-n", "20", "/p", "--json"], boolFlags: ["--json"], allowGB: false, intFlags: ["-n"])
+chk(i1.error == nil && i1.ints["-n"] == 20 && i1.positionals == ["/p"] && i1.flags == ["--json"], "-n 20 is read with its value")
+let i2 = DMParse.parse(["-n=5"], boolFlags: [], allowGB: false, intFlags: ["-n"])
+chk(i2.error == nil && i2.ints["-n"] == 5, "-n=5 is read inline")
+chk(DMParse.parse(["-n", "x"], boolFlags: [], allowGB: false, intFlags: ["-n"]).error != nil, "-n x is an error")
+chk(DMParse.parse(["-n"], boolFlags: [], allowGB: false, intFlags: ["-n"]).error != nil, "-n without a value is an error")
+chk(DMParse.parse(["-n", "3"], boolFlags: [], allowGB: false).error != nil, "-n where the command takes none is an error")
+
 print(fail == 0 ? "ALL ARGPARSE TESTS PASSED" : "\(fail) ARGPARSE TEST(S) FAILED")
 exit(Int32(fail))

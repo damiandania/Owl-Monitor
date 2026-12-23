@@ -12,10 +12,12 @@ private struct MenuBarGlyphView: View {
     let items: [NotchStatusItem]
     let hidden: Int
     let underPressure: Bool
+    let keepingAwake: Bool
     let quota: MenuBarQuotaGlyph
 
     var body: some View {
         HStack(spacing: 6) {
+            if keepingAwake { Image(systemName: "cup.and.saucer.fill").font(.callout.weight(.semibold)) }
             if underPressure {
                 Image(systemName: "exclamationmark.triangle.fill").font(.callout.weight(.bold))
                     .foregroundStyle(.yellow)
@@ -212,14 +214,15 @@ final class MenuBarStatusController: NSObject {
         let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
         let ink: Color = (dark == .darkAqua || dark == .vibrantDark) ? .white : .black
         let signature = "\(ink)|" + visible.map { "\($0.project.id)\($0.status)" }.joined(separator: ",")
-            + "|\(all.count)|\(appState.systemUnderPressure)|\(quota.signature)|\(FaviconStore.shared.revision)"
+            + "|\(all.count)|\(appState.systemUnderPressure)|\(appState.sleepGuard.isActive)|\(quota.signature)|\(FaviconStore.shared.revision)"
             + "|\(button.window?.backingScaleFactor ?? 2)"
         guard signature != renderedSignature else { return }
         renderedSignature = signature
 
         let renderer = ImageRenderer(content: MenuBarGlyphView(
             ink: ink, items: visible, hidden: all.count - visible.count,
-            underPressure: appState.systemUnderPressure, quota: quota))
+            underPressure: appState.systemUnderPressure,
+            keepingAwake: appState.sleepGuard.isActive, quota: quota))
         renderer.scale = button.window?.backingScaleFactor ?? 2
         guard let image = renderer.nsImage else { return }
         image.isTemplate = false           // keeps the status colours; `ink` follows the appearance
@@ -243,6 +246,7 @@ final class MenuBarStatusController: NSObject {
 
     private func tooltip(_ items: [NotchStatusItem], _ quota: MenuBarQuotaGlyph) -> String {
         var lines = items.map { "\($0.project.name): \($0.detail)" }
+        if appState.sleepGuard.isActive { lines.append(KeepAwakeMenu.statusLine(until: appState.sleepGuard.activeUntil)) }
         let name = quota.source == .claude ? "Claude" : "GPT"
         if quota.status == .ok, !quota.values.isEmpty {
             lines.append("\(name) quota left: " + quota.values.map { "\($0)%" }.joined(separator: " · "))
@@ -385,7 +389,7 @@ final class MenuBarDropdown {
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.12
             panel.animator().alphaValue = 0
-        }, completionHandler: { panel.orderOut(nil) })
+        }, completionHandler: { MainActor.assumeIsolated { panel.orderOut(nil) } })
         onClose?()
     }
 

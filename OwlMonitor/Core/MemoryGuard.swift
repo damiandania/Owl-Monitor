@@ -35,19 +35,19 @@ enum MemoryGuard {
     /// 8 GB Mac, where a build next to a multi-GB server was SIGKILLed by the kernel before V8 could raise
     /// a clean, autoscalable OOM.
     static let roomyRAMGB = 16
-    /// Free RAM (GB) a build must have beyond its own heap ceiling to run beside the other servers.
-    static let buildHeadroomGB = 2
+    /// `kern.memorystatus_vm_pressure_level` once the kernel starts killing processes to free memory
+    /// (1 = normal, 2 = warning, 4 = critical; 0 = unreadable).
+    static let criticalMemoryLevel = 4
 
-    /// Whether a build should pause the other projects' dev servers to claim their RAM. Always on a Mac
-    /// under `roomyRAMGB`. On a bigger one only when memory is actually short: the kernel already reports
-    /// pressure (`memoryLevel` ≥ 2 = warning, 4 = critical; 0 = unknown), or the free RAM can't hold the
-    /// build's heap plus `buildHeadroomGB`. Otherwise pausing just interrupts servers for nothing.
-    static func shouldPauseServersForBuild(systemGB: Int, buildHeapGB: Int, memUsed: Double, memTotal: Double,
-                                           memoryLevel: Int) -> Bool {
-        if systemGB < roomyRAMGB { return true }
-        if memoryLevel >= 2 { return true }
-        let freeGB = max(0, memTotal - memUsed) / gb
-        return freeGB < Double(buildHeapGB + buildHeadroomGB)
+    /// Whether a build should pause the other projects' dev servers to claim their RAM: always on a Mac
+    /// under `roomyRAMGB`, and on a bigger one only at `criticalMemoryLevel`, when the kernel would
+    /// otherwise kill something itself. Every pause stops those servers and starts them again after the
+    /// build, which drops every tab open on them, so a roomy Mac never pays that for a mere estimate.
+    /// An earlier rule also paused on the kernel's warning level and whenever free RAM (total − active
+    /// − wired − compressed) was below the build's heap + 2 GB: on a 24 GB Mac running four servers
+    /// that held on every build, and each build restarted every other project's server.
+    static func shouldPauseServersForBuild(systemGB: Int, memoryLevel: Int) -> Bool {
+        systemGB < roomyRAMGB || memoryLevel >= criticalMemoryLevel
     }
 
     // MARK: - Heap budget

@@ -5,6 +5,8 @@ struct DMArgs {
     var positionals: [String] = []
     var gb: Int?
     var flags: Set<String> = []
+    /// Integer-valued flags given (`-n 20`, `-n=20`), keyed by the flag as written in `intFlags`.
+    var ints: [String: Int] = [:]
     /// First parse error (unknown flag, malformed `--gb` value, …). When non-nil the caller fails.
     var error: String?
 }
@@ -16,13 +18,26 @@ enum DMParse {
     /// - `allowGB`: enables the `--gb <int>` / `--gb=<int>` value flag, which consumes its value in
     ///   any position and must be a positive integer.
     ///
+    /// - `intFlags`: flags that take a non-negative integer (`-n 20` / `-n=20`), stored in `ints`.
+    ///
     /// Anything not recognised — an unknown flag, a missing/invalid `--gb` value — is reported via
     /// `error` rather than being silently ignored, so bad input fails loudly.
-    static func parse(_ tokens: [String], boolFlags: Set<String>, allowGB: Bool) -> DMArgs {
+    static func parse(_ tokens: [String], boolFlags: Set<String>, allowGB: Bool,
+                      intFlags: Set<String> = []) -> DMArgs {
         var out = DMArgs()
         var i = 0
         while i < tokens.count {
             let t = tokens[i]
+            let name = t.split(separator: "=", maxSplits: 1).first.map(String.init) ?? t
+            if intFlags.contains(name) {
+                let inline = t.contains("=")
+                guard inline || i + 1 < tokens.count else { out.error = "\(name) requires a value"; return out }
+                let v = inline ? String(t.dropFirst(name.count + 1)) : tokens[i + 1]
+                guard let n = Int(v), n >= 0 else {
+                    out.error = "\(name) requires a non-negative integer (got '\(v)')"; return out
+                }
+                out.ints[name] = n; i += inline ? 1 : 2; continue
+            }
             if t == "--gb" {
                 guard allowGB else { out.error = "unknown option '--gb'"; return out }
                 guard i + 1 < tokens.count else { out.error = "--gb requires a value"; return out }

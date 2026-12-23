@@ -36,7 +36,8 @@ final class WorkerRunner {
 
     // MARK: - Launch / stop
 
-    func start(memoryGB: Int) {
+    /// `cause` — why it starts, for the activity log.
+    func start(memoryGB: Int, cause: String? = nil) {
         guard !isRunning, let baseCommand = workerCommand else { return }
         wasStopped = false
         didCrash = false
@@ -50,8 +51,10 @@ final class WorkerRunner {
         // server — otherwise a GUI launch inherits the minimal launchd PATH and the worker dies with
         // `command not found` (exit 127). See ShellEnvironment / DevSession.start.
         if ShellEnvironment.applyResolvedPATH() == nil {
-            AppLog.shared.event("WorkerRunner: could not resolve the user shell PATH for \(project.name) — using inherited PATH")
+            AppLog.shared.warning("Could not resolve the login shell's PATH for the worker — using the inherited one", project: project)
         }
+        append(line: "[\(ActivityLog.clock(Date()))] worker start" + (cause.map { " — \($0)" } ?? ""))
+        AppLog.shared.event("Started the worker", project: project, cause: cause)
 
         // `exec` so the worker REPLACES the login shell and becomes the session leader we spawned,
         // making its whole tree enumerable (by session) and killable (by killpg) — same as the server.
@@ -65,7 +68,7 @@ final class WorkerRunner {
             isRunning = false
             didCrash = true
             append(line: "worker: failed to spawn")
-            AppLog.shared.event("WorkerRunner: spawn failed for \(project.name) — cmd: \(launch)")
+            AppLog.shared.error("Could not start the worker: spawn failed — \(launch)", project: project, cause: cause)
             return
         }
         pid = proc.pid
@@ -101,14 +104,16 @@ final class WorkerRunner {
         if stdinFD >= 0 { close(stdinFD); stdinFD = -1 }
     }
 
-    func stop() {
+    /// `cause` — why it stops, for the activity log.
+    func stop(cause: String? = nil) {
         wasStopped = true
         closeStdin()
         guard pid > 0 else {
             isRunning = false
             return
         }
-        append(line: "stop: SIGTERM → kill tree \(pid)")
+        AppLog.shared.event("Stopped the worker", project: project, cause: cause)
+        append(line: "[\(ActivityLog.clock(Date()))] stop: SIGTERM → kill tree \(pid)" + (cause.map { " — \($0)" } ?? ""))
         ProcessSupport.gracefulKillTree(pid)
         // finish() fires on exit.
     }
@@ -150,8 +155,8 @@ final class WorkerRunner {
             append(line: "worker exited (code 0)")
         } else {
             didCrash = true
-            append(line: "worker crashed (code \(code))")
-            AppLog.shared.event("WorkerRunner: \(project.name) worker exited with code \(code)")
+            append(line: "[\(ActivityLog.clock(Date()))] worker crashed (code \(code))")
+            AppLog.shared.error("The worker crashed (exit \(code))", project: project)
         }
     }
 }

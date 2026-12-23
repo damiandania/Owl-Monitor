@@ -39,7 +39,11 @@ final class BuildRunner {
         project.buildCommand ?? "\(project.packageManager.runScriptPrefix) build"
     }
 
-    func start(memoryGB: Int) {
+    /// Why the running build was stopped, for its last log line.
+    private var stopCause: String?
+
+    /// `cause` — why it runs ("owl-monitor build — Claude Code in ~/Dev/X"), for the activity log.
+    func start(memoryGB: Int, cause: String? = nil) {
         guard !isRunning else { return }
         // Resolve the user's login+interactive PATH into our env BEFORE spawning, so the build finds
         // node/npm. Without it, a build run right after a GUI launch — before any dev server resolved
@@ -47,7 +51,7 @@ final class BuildRunner {
         // (exit 127). DevSession/WorkerRunner do the same; a build must too, since it can be the very
         // first thing spawned. See ShellEnvironment.
         if ShellEnvironment.applyResolvedPATH() == nil {
-            AppLog.shared.event("BuildRunner: could not resolve the user shell PATH for \(project.name) — using inherited PATH")
+            AppLog.shared.warning("Could not resolve the login shell's PATH for the build — using the inherited one", project: project)
         }
         // Inject the same heap as the dev server (--max-old-space-size) so a large build doesn't OOM
         // where a bare `npm run build` would. NOTE: only NODE_OPTIONS-allowlisted flags work here —
@@ -60,7 +64,10 @@ final class BuildRunner {
         let header = ProcessSupport.displayCommand(env: project.env, rest: launch, cwd: project.path)
         logLines = [header]
         lineBuffer.reset()
-        openLogFile(header: header)
+        openLogFile(header: "===== \(project.name) — build · \(ActivityLog.stamp(Date()))"
+                    + (cause.map { " · \($0)" } ?? "") + " =====\n" + header)
+        AppLog.shared.event("Build started (\(memoryGB) GB heap)", project: project, cause: cause)
+        stopCause = nil
         result = nil
         duration = nil
         startedAt = Date()
@@ -71,6 +78,7 @@ final class BuildRunner {
             isRunning = false
             result = -1
             logLines.append("build: failed to spawn")
+            AppLog.shared.error("Could not start the build: spawn failed — \(launch)", project: project, cause: cause)
             return
         }
         pid = proc.pid
@@ -94,9 +102,12 @@ final class BuildRunner {
     /// that file — not this buffer — that a failed `owl-monitor build` points the caller to.
     func clearLog() { logLines.removeAll() }
 
-    func stop() {
+    /// `cause` — why it is cancelled ("the dev server of this project started", "its tab was closed").
+    func stop(cause: String? = nil) {
         guard pid > 0 else { return }
         wasStopped = true
+        stopCause = cause
+        AppLog.shared.event("Build cancelled", project: project, cause: cause)
         ProcessSupport.gracefulKillTree(pid)
     }
 
@@ -131,13 +142,21 @@ final class BuildRunner {
         // A user-initiated stop() kills the process with a signal (non-zero exit); don't post a
         // "Build failed" banner for a build the user deliberately cancelled. The feed/onFinish still
         // fire so the orchestrator can relaunch the paused dev server.
+        let seconds = duration.map { " in \(Int($0.rounded())) s" } ?? ""
         if wasStopped {
             logLines.append("build stopped")
         } else {
             logLines.append("build finished (code \(code))")
             onEvent?(.buildFinished(project: project.name, success: code == 0))
+            if code == 0 {
+                AppLog.shared.event("Build succeeded\(seconds)", project: project)
+            } else {
+                AppLog.shared.error("Build failed (exit \(code))\(seconds) — full log: \(project.buildLogFileURL.path)",
+                                    project: project)
+            }
         }
-        let tail = (wasStopped ? "build stopped" : "build finished (code \(code))") + "\n"
+        let tail = "[\(ActivityLog.clock(Date()))] "
+            + (wasStopped ? "build stopped" + (stopCause.map { " — \($0)" } ?? "") : "build finished (code \(code))\(seconds)") + "\n"
         logFile?.write(Data(tail.utf8))
         try? logFile?.close()
         logFile = nil
@@ -153,7 +172,7 @@ final class BuildRunner {
         fm.createFile(atPath: url.path, contents: Data())   // truncate: a build log is per-run
         logFile = try? FileHandle(forWritingTo: url)
         if logFile == nil {
-            AppLog.shared.event("BuildRunner: could not open build log for \(project.name) at \(url.path)")
+            AppLog.shared.error("Could not open the build log at \(url.path)", project: project)
             return
         }
         logFile?.write(Data((header + "\n").utf8))

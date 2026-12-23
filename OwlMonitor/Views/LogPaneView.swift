@@ -168,7 +168,8 @@ private struct TerminalTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
-        scroll.hasVerticalScroller = false
+        scroll.hasVerticalScroller = true      // shows where you are in a 2000-line log
+        scroll.scrollerStyle = .overlay         // thin, over the text, only while scrolling
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
         scroll.drawsBackground = true

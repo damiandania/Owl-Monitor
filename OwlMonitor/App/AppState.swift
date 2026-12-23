@@ -95,6 +95,7 @@ final class AppState {
         let ramGB = Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded())
         let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
         AppLog.shared.event("Startup: Owl Monitor \(version) · \(projects.count) project(s) · \(ramGB) GB RAM")
+        sleepGuard.onChange = { AppLog.shared.event($0) }
         ipcServer.start(app: self)
         systemSampler.start()
         // The callbacks hand the sampler LEADER pids only — tree membership is resolved during the
@@ -254,8 +255,8 @@ final class AppState {
         bringMainWindowToFront()
         guard let id = projectID, let p = projects.first(where: { $0.id == id }) else { return }
         selectedProjectID = id
-        sessions[id]?.stop()
-        launch(p)
+        sessions[id]?.stop(cause: "Restart from a notification")
+        launch(p, cause: "Restart from a notification")
     }
 
     /// Notification action: focus the app on the related project (or its build log / the pressure tab).
@@ -281,6 +282,10 @@ final class AppState {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
     }
+
+    /// Set by `AppDelegate`: re-applies which status display is up (notch bar or menu-bar item) after
+    /// either switch in Settings changes.
+    @ObservationIgnored var statusDisplayDidChange: (() -> Void)?
 
     /// The Claude / Codex quota monitors, set once at launch by `AppDelegate` (which owns them). The IPC
     /// hub reads them for `owl-monitor quota`.
@@ -315,7 +320,8 @@ final class AppState {
     /// tab in the global terminal. Idempotent; other projects' servers are left alone.
     /// `port` — the port to try first (a server coming back after a build or a quit); by default the
     /// port this project's previous dev server had, so a stop/start doesn't drift to another one.
-    func launch(_ project: Project, port: Int? = nil) {
+    /// `cause` — why it starts, for the activity log (the default is a click in Owl Monitor itself).
+    func launch(_ project: Project, port: Int? = nil, cause: String = "from Owl Monitor") {
         selectedTerminalID = "s:\(project.id)"
         if let existing = sessions[project.id], existing.state.isActive { return }
         let previousPort = port ?? sessions[project.id]?.effectivePort
@@ -334,7 +340,7 @@ final class AppState {
         }
         sessions[project.id] = session
         let heapGB = launchHeapGB(for: project, preview: false)
-        session.start(memoryGB: heapGB, reservedPorts: reservedPorts(excluding: project.id))
+        session.start(memoryGB: heapGB, reservedPorts: reservedPorts(excluding: project.id), cause: cause)
         warnLowMemory(heapGB: heapGB, name: project.name, projectID: project.id)
     }
 
@@ -364,8 +370,8 @@ final class AppState {
         let keep = projects.first { $0.id == projectID }
         let others = otherLiveServerCount(keeping: keep)
         route(NotificationItem(
-            title: "Low memory — starting \(name)",
-            body: others > 0 ? msg + " \(others) other server\(others == 1 ? " is" : "s are") running." : msg,
+            title: String(localized: "Low memory — starting \(name)"),
+            body: others > 0 ? msg + " " + String(localized: "\(others) other servers are running.") : msg,
             category: .pressure, severity: .passive, projectID: projectID,
             action: others > 0 ? .freeMemory : .none))
     }
@@ -386,9 +392,9 @@ final class AppState {
         guard r.warn else { return }
         let pct = Int(systemSampler.systemSwapPercent)
         route(NotificationItem(
-            title: "Swap \(pct)% full",
-            body: "The Mac is leaning on swap. Close idle projects or heavy apps before starting more servers, or it may start to stutter.",
-            category: .pressure, severity: .passive, projectID: nil, action: .open))
+            title: String(localized: "Swap \(pct)% full"),
+            body: String(localized: "The Mac is leaning on swap. Close idle projects or heavy apps before starting more servers, or it may start to stutter."),
+            category: .pressure, severity: .passive, projectID: nil, action: .none))
     }
 
     /// Pids of external (unsupervised) dev servers/builds we've already alerted about, so each is
@@ -406,23 +412,25 @@ final class AppState {
         for row in external where !alertedExternalPids.contains(row.id) {
             alertedExternalPids.insert(row.id)
             route(NotificationPolicy.externalProcessDetected(name: row.name, isBuild: row.isExternalBuild))
-            AppLog.shared.event("Detected unsupervised \(row.isExternalBuild ? "build" : "dev server"): \(row.name) (pid \(row.id))")
+            let argv = String(Self.argv(of: row.id).prefix(200))
+            AppLog.shared.warning("Unsupervised \(row.isExternalBuild ? "build" : "dev server") running outside Owl Monitor: \(row.name) (pid \(row.id)) — \(argv)")
         }
     }
 
     /// Stop the supervised server for one project.
-    func stop(_ project: Project) { sessions[project.id]?.stop() }
+    func stop(_ project: Project, cause: String = "from Owl Monitor") { sessions[project.id]?.stop(cause: cause) }
 
     /// Dev, build and preview for one project are mutually exclusive — launching one stops the other
     /// two (they read "Stopped"). Workers are independent and never touched here.
     func stopSiblings(of kind: String, for project: Project) {
-        if kind != "dev"     { sessions[project.id]?.stop() }
-        if kind != "build"   { builds[project.id]?.stop() }
-        if kind != "preview" { previews[project.id]?.stop() }
+        let cause = "\(kind == "dev" ? "the dev server" : kind == "build" ? "a build" : "the preview") of this project started"
+        if kind != "dev"     { sessions[project.id]?.stop(cause: cause) }
+        if kind != "build"   { builds[project.id]?.stop(cause: cause) }
+        if kind != "preview" { previews[project.id]?.stop(cause: cause) }
     }
 
-    /// Stop every supervised server (pressure relief / Doctor "stop dev servers").
-    func stopAllSessions() { for s in sessions.values { s.stop() } }
+    /// Stop every supervised server (pressure relief / Doctor "stop dev servers" / `stop --all`).
+    func stopAllSessions(cause: String) { for s in sessions.values { s.stop(cause: cause) } }
 
     // MARK: - Memory relief
 
@@ -437,15 +445,16 @@ final class AppState {
         for runner in Array(sessions.values) + Array(previews.values)
         where runner.state.isActive && runner.project.id != keep?.id {
             bytes += runner.history.last?.treeMem ?? 0
-            runner.stop()
+            runner.stop(cause: "memory relief" + (keep.map { ": only \($0.name) kept running" } ?? ""))
             count += 1
         }
         guard count > 0 else { return (0, 0) }
         let mb = bytes / 1_048_576
-        let freed = mb >= 1024 ? String(format: "%.1f GB", mb / 1024) : "\(Int(mb)) MB"
+        let freed = ValueText.memory(bytes)
         route(NotificationItem(
-            title: "Stopped \(count) server\(count == 1 ? "" : "s")",
-            body: "Freed about \(freed) of memory" + (keep.map { " — \($0.name) kept running." } ?? "."),
+            title: String(localized: "Stopped \(count) servers"),
+            body: keep.map { String(localized: "Freed about \(freed) of memory. \($0.name) kept running.") }
+                ?? String(localized: "Freed about \(freed) of memory."),
             category: .pressure, severity: .passive, projectID: nil, action: .none))
         AppLog.shared.event("Memory relief: stopped \(count) server(s), ~\(Int(mb)) MB")
         return (count, bytes)
@@ -488,12 +497,13 @@ final class AppState {
 
             let names = Set(orphans.map(\.projectID))
                 .compactMap { id in self.projects.first { $0.id == id }?.name }.sorted()
-            AppLog.shared.event("OrphanReaper: reaped \(orphans.count) orphaned tree(s) (\(names.joined(separator: ", "))), recover=\(recover)")
+            AppLog.shared.warning("Closed \(orphans.count) orphaned process tree(s) Owl Monitor had started: \(names.joined(separator: ", "))"
+                                  + (recover ? " — left behind when Owl Monitor quit unexpectedly; relaunching them supervised" : ""))
 
             guard recover else {
                 self.route(NotificationItem(
-                    title: "Cleaned up \(orphans.count) orphaned process\(orphans.count == 1 ? "" : "es")",
-                    body: "Left running unsupervised by \(names.joined(separator: ", ")). Their ports and memory are free again.",
+                    title: String(localized: "Cleaned up \(orphans.count) orphaned processes"),
+                    body: String(localized: "Left running unsupervised by \(names.joined(separator: ", ")). Their ports and memory are free again."),
                     category: .pressure, severity: .passive, projectID: nil, action: .none))
                 return
             }
@@ -504,14 +514,15 @@ final class AppState {
             var recovered: [String] = []
             for (id, kinds) in Dictionary(grouping: orphans, by: \.projectID).mapValues({ Set($0.map(\.kind)) }) {
                 guard let project = self.projects.first(where: { $0.id == id }) else { continue }
-                if kinds.contains("dev") { self.launch(project); recovered.append(project.name) }
-                else if kinds.contains("preview") { self.startPreview(project); recovered.append("\(project.name) (preview)") }
-                if kinds.contains("worker") { self.startWorker(project) }
+                let cause = "recovered: it was left running when Owl Monitor quit unexpectedly"
+                if kinds.contains("dev") { self.launch(project, cause: cause); recovered.append(project.name) }
+                else if kinds.contains("preview") { self.startPreview(project, cause: cause); recovered.append("\(project.name) (preview)") }
+                if kinds.contains("worker") { self.startWorker(project, cause: cause) }
             }
             guard !recovered.isEmpty else { return }
             self.route(NotificationItem(
-                title: "Recovered \(recovered.count) server\(recovered.count == 1 ? "" : "s")",
-                body: "Owl Monitor quit unexpectedly and left them running unsupervised. They're back under supervision: \(recovered.sorted().joined(separator: ", ")).",
+                title: String(localized: "Recovered \(recovered.count) servers"),
+                body: String(localized: "Left running when Owl Monitor quit unexpectedly, and supervised again: \(recovered.sorted().joined(separator: ", "))."),
                 category: .recovery, severity: .passive, projectID: nil, action: .none))
         }
     }
@@ -529,6 +540,8 @@ final class AppState {
         volume.shutdown()   // destroys the audio tap, handing the output straight back
         let leaders = (sessions.values.map(\.pid) + builds.values.map(\.pid)
                        + workers.values.map(\.pid) + previews.values.map(\.pid)).filter { $0 > 0 }
+        AppLog.shared.event("Owl Monitor quit" + (leaders.isEmpty ? "" : ": stopping \(leaders.count) process tree(s)"))
+        AppLog.shared.flush()
         guard !leaders.isEmpty else { return }
         let pids = Array(Set(leaders.flatMap { ProcessTree.fullTree(of: $0) }))
         ProcessSupport.signalTree(pids, SIGTERM)
@@ -537,14 +550,14 @@ final class AppState {
     }
 
     /// Close a server tab in the global terminal: stop the dev server and drop it.
-    func closeServer(id: Project.ID) {
-        sessions[id]?.stop()
+    func closeServer(id: Project.ID, cause: String = "its tab was closed") {
+        sessions[id]?.stop(cause: cause)
         sessions[id] = nil
     }
 
     /// Close a build tab in the global terminal: stop the build if running and drop it.
-    func closeBuild(id: Project.ID) {
-        builds[id]?.stop()
+    func closeBuild(id: Project.ID, cause: String = "its tab was closed") {
+        builds[id]?.stop(cause: cause)
         builds[id] = nil
     }
 
@@ -555,23 +568,23 @@ final class AppState {
 
     /// Launch (or no-op if already running, or the project has no worker) the background worker for
     /// `project`, and select its tab in the global terminal. Idempotent; injects the dev-server heap.
-    func startWorker(_ project: Project) {
+    func startWorker(_ project: Project, cause: String = "from Owl Monitor") {
         guard project.workerCommand != nil else { return }
         selectedTerminalID = "w:\(project.id)"
         if let existing = workers[project.id], existing.isRunning { return }
         let worker = WorkerRunner(project: project)
         workers[project.id] = worker
         let heapGB = effectiveMemoryGB(for: project)
-        worker.start(memoryGB: heapGB)
+        worker.start(memoryGB: heapGB, cause: cause)
         warnLowMemory(heapGB: heapGB, name: "\(project.name) · worker", projectID: project.id)
     }
 
     /// Stop the background worker for one project.
-    func stopWorker(_ project: Project) { workers[project.id]?.stop() }
+    func stopWorker(_ project: Project, cause: String = "from Owl Monitor") { workers[project.id]?.stop(cause: cause) }
 
     /// Close a worker tab in the global terminal: stop the worker if running and drop it.
-    func closeWorker(id: Project.ID) {
-        workers[id]?.stop()
+    func closeWorker(id: Project.ID, cause: String = "its tab was closed") {
+        workers[id]?.stop(cause: cause)
         workers[id] = nil
     }
 
@@ -582,7 +595,7 @@ final class AppState {
 
     /// Launch (or no-op) the production-build preview for `project` — a DevSession running the
     /// preview command, with the build heap (it serves the build). Idempotent; selects its tab.
-    func startPreview(_ project: Project, port: Int? = nil) {
+    func startPreview(_ project: Project, port: Int? = nil, cause: String = "from Owl Monitor") {
         guard let cmd = project.previewCommand else { return }
         selectedTerminalID = "p:\(project.id)"
         if let existing = previews[project.id], existing.state.isActive { return }
@@ -596,16 +609,16 @@ final class AppState {
             self?.fetchServedFavicon(for: project.id)
         }
         let heapGB = launchHeapGB(for: project, preview: true)
-        preview.start(memoryGB: heapGB, reservedPorts: reservedPorts(excluding: project.id))
+        preview.start(memoryGB: heapGB, reservedPorts: reservedPorts(excluding: project.id), cause: cause)
         warnLowMemory(heapGB: heapGB, name: "\(project.name) · preview", projectID: project.id)
     }
 
     /// Stop the preview server for one project.
-    func stopPreview(_ project: Project) { previews[project.id]?.stop() }
+    func stopPreview(_ project: Project, cause: String = "from Owl Monitor") { previews[project.id]?.stop(cause: cause) }
 
     /// Close a preview tab in the global terminal: stop it and drop it.
-    func closePreview(id: Project.ID) {
-        previews[id]?.stop()
+    func closePreview(id: Project.ID, cause: String = "its tab was closed") {
+        previews[id]?.stop(cause: cause)
         previews[id] = nil
     }
 
@@ -674,15 +687,27 @@ final class AppState {
     /// (synthetic id = -pid) is stopped through its supervisor; the aggregated build row stops every
     /// running build; any real process (external dev server, foreign helper) gets SIGTERM→SIGKILL.
     func killProcessRow(_ row: ProcessRow) {
+        let cause = "stopped from the process table"
         if row.isBuild {
-            for b in builds.values where b.isRunning { b.stop() }
+            for b in builds.values where b.isRunning { b.stop(cause: cause) }
         } else if row.isWorker {
-            workers.values.first { $0.pid == -row.id }?.stop()
+            workers.values.first { $0.pid == -row.id }?.stop(cause: cause)
         } else if row.isDevServer {
-            sessions.values.first { $0.pid == -row.id }?.stop()
+            stopServer(rowID: row.id, cause: cause)
         } else if row.id > 0 {
+            AppLog.shared.event("Killed \(row.name) (pid \(row.id))", cause: cause)
             Self.killPid(row.id)
         }
+    }
+
+    /// Stop the supervised dev server or preview behind a process row's synthetic id (-pid). Returns
+    /// whether there was one.
+    @discardableResult
+    func stopServer(rowID: Int32, cause: String) -> Bool {
+        let runners = Array(sessions.values) + Array(previews.values)
+        guard let runner = runners.first(where: { $0.pid == -rowID }) else { return false }
+        runner.stop(cause: cause)
+        return true
     }
 
     func persist() {

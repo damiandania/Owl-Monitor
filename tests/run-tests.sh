@@ -49,12 +49,12 @@ build_run() {
 
 build_run spawn    "$ROOT/tests/spawn/main.swift" "$SYS/spawn.c" -import-objc-header "$HDR"
 build_run metrics  "$ROOT/tests/metrics/main.swift" "$SYS/metrics.c" "$SYS/spawn.c" -import-objc-header "$HDR"
-build_run detector "$ROOT/tests/detector/main.swift" "$SRC/Model/Project.swift" "$SRC/Core/Detector.swift" \
+build_run detector "$ROOT/tests/detector/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Model/Project.swift" "$SRC/Core/Detector.swift" \
   "$SRC/Core/HeapScaling.swift"
-build_run model    "$ROOT/tests/model/main.swift" "$SRC/Model/Project.swift" "$SRC/Core/Detector.swift" "$SRC/Core/LaunchTiming.swift" \
+build_run model    "$ROOT/tests/model/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Model/Project.swift" "$SRC/Core/Detector.swift" "$SRC/Core/LaunchTiming.swift" \
   "$SRC/Model/AppSettings.swift" "$SRC/Core/VolumeMath.swift" "$SRC/Core/AppLog.swift" "$SRC/Core/HeapScaling.swift" \
   "$SRC/Core/JSONFileStore.swift" "$SRC/Store/ProjectStore.swift"
-build_run notifications "$ROOT/tests/notifications/main.swift" \
+build_run notifications "$ROOT/tests/notifications/main.swift" "$SRC/Model/ActivityLog.swift" \
   "$SRC/Model/NotificationItem.swift" "$SRC/Model/SupervisionEvent.swift" \
   "$SRC/Model/AppSettings.swift" "$SRC/Core/VolumeMath.swift" "$SRC/Core/NotificationPolicy.swift" "$SRC/Core/AppLog.swift" \
   "$SRC/Core/JSONFileStore.swift" "$SRC/Model/PersistedEvent.swift" "$SRC/Core/EventStore.swift" \
@@ -63,7 +63,7 @@ build_run sampler  "$ROOT/tests/sampler/main.swift" "$SRC/Core/SystemSampler.swi
   "$SRC/Core/ResourceAdvisor.swift" "$SRC/Core/ClaudeRunner.swift" \
   "$SRC/Model/SystemMetricPoint.swift" "$SRC/Core/MetricChartMath.swift" \
   "$SYS/metrics.c" "$SYS/spawn.c" -import-objc-header "$HDR"
-build_run session  -enable-bare-slash-regex "$ROOT/tests/session/main.swift" \
+build_run session  -enable-bare-slash-regex "$ROOT/tests/session/main.swift" "$SRC/Model/ActivityLog.swift" \
   "$SRC/Model/Project.swift" "$SRC/Model/SessionState.swift" "$SRC/Model/MetricsSample.swift" \
   "$SRC/Model/SupervisionEvent.swift" \
   "$SRC/Core/Detector.swift" "$SRC/Core/ProcessTree.swift" "$SRC/Core/DevSession.swift" \
@@ -76,17 +76,18 @@ build_run advisor "$ROOT/tests/advisor/main.swift" \
   "$SRC/Core/ResourceAdvisor.swift" "$SRC/Core/ClaudeRunner.swift"
 build_run sleepguard "$ROOT/tests/sleepguard/main.swift" "$SRC/Core/SleepGuard.swift"
 build_run charts "$ROOT/tests/charts/main.swift" "$SRC/Core/MetricChartMath.swift"
-build_run memguard "$ROOT/tests/memguard/main.swift" "$SRC/Core/MemoryGuard.swift" "$SRC/Core/VolumeMath.swift" \
+build_run memguard "$ROOT/tests/memguard/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Core/MemoryGuard.swift" "$SRC/Core/VolumeMath.swift" \
   "$SRC/Core/VolumeSnapshot.swift" "$SRC/Core/NativeVolumeHUD.swift" "$SRC/Model/AppSettings.swift" "$SRC/Core/JSONFileStore.swift" "$SRC/Core/AppLog.swift"
+build_run activitylog "$ROOT/tests/activitylog/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Core/AppLog.swift"
 build_run argparse "$ROOT/tests/argparse/main.swift" "$ROOT/owl-monitor/ArgParse.swift"
 build_run git    "$ROOT/tests/git/main.swift" "$SRC/Core/GitInfo.swift"
 build_run hook   "$ROOT/tests/hook/main.swift" "$SRC/Core/ClaudeHookInstaller.swift"
-build_run migration "$ROOT/tests/migration/main.swift" "$SRC/Core/LegacyMigration.swift" \
+build_run migration "$ROOT/tests/migration/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Core/LegacyMigration.swift" \
   "$SRC/Core/ClaudeHookInstaller.swift" "$SRC/Core/CLIInstaller.swift" "$SRC/Core/AppLog.swift"
-build_run procsupport "$ROOT/tests/procsupport/main.swift" "$SRC/Core/ProcessSupport.swift" \
+build_run procsupport "$ROOT/tests/procsupport/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Core/ProcessSupport.swift" \
   "$SRC/Core/ProcessTree.swift" "$SRC/Model/Project.swift" "$SRC/Core/Detector.swift" \
   "$SRC/Core/HeapScaling.swift" "$SYS/metrics.c" "$SYS/spawn.c" -import-objc-header "$HDR"
-build_run orphans "$ROOT/tests/orphans/main.swift" "$SRC/Core/OrphanReaper.swift" \
+build_run orphans "$ROOT/tests/orphans/main.swift" "$SRC/Model/ActivityLog.swift" "$SRC/Core/OrphanReaper.swift" \
   "$SRC/Core/ProcessSupport.swift" "$SRC/Core/ProcessTree.swift" "$SRC/Model/Project.swift" \
   "$SRC/Core/Detector.swift" "$SRC/Core/HeapScaling.swift" "$SYS/metrics.c" "$SYS/spawn.c" \
   -import-objc-header "$HDR"

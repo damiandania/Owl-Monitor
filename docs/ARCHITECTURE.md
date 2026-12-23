@@ -184,7 +184,7 @@ runs off the main actor and hops back through `AsyncStream`/`Task { @MainActor }
   Glass panel, through macOS 27's `NSStatusItemExpandedInterfaceDelegate` (target/action on macOS 26). Its content is
   `MenuBarView`, which the notch's popover also uses. Details and the measurements behind it: `docs/MENU-BAR.md`.
 - **`OwlMonitorApp`** — also the **Server** menu (`ServerCommands`): start/restart ⌘R, stop ⌘.,
-  stop other servers ⌥⌘., build ⌘B, preview ⇧⌘P, open in browser ⌘O, copy URL ⇧⌘C, open in editor
+  stop other servers ⌥⌘., build ⌘B, preview ⇧⌘P, open in browser ⇧⌘O, copy URL ⇧⌘C, open in editor
   ⇧⌘E, clear log ⌘K, ⌘1–9 jump to a project. Double-click a sidebar project to start/stop its server;
   double-click a terminal tab to open that project.
 - **`RunControl`** is the single source of a project's run-controls (dev, worker, build, preview):

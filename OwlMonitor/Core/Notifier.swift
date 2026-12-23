@@ -39,19 +39,18 @@ final class Notifier {
     /// Register the interactive-action sets referenced by `NotificationAction.categoryIdentifier`.
     private func registerCategories() {
         _ = dm_try {
-            let restart = UNNotificationAction(identifier: "RESTART", title: "Restart", options: [.foreground])
-            let open = UNNotificationAction(identifier: "OPEN", title: "Open", options: [.foreground])
-            let openLogs = UNNotificationAction(identifier: "OPEN_LOGS", title: "Open logs", options: [.foreground])
+            let restart = UNNotificationAction(identifier: "RESTART", title: String(localized: "Restart"), options: [.foreground])
+            // The build's log, or the server's: the same button, a different terminal tab.
+            let buildLogs = UNNotificationAction(identifier: "OPEN_LOGS", title: String(localized: "Open Logs"), options: [.foreground])
+            let serverLogs = UNNotificationAction(identifier: "SERVER_LOGS", title: String(localized: "Open Logs"), options: [.foreground])
             // Background: stopping the other servers needs no window — the banner just goes away.
-            let stopOthers = UNNotificationAction(identifier: "STOP_OTHERS", title: "Stop Other Servers", options: [])
+            let stopOthers = UNNotificationAction(identifier: "STOP_OTHERS", title: String(localized: "Stop Other Servers"), options: [])
             let categories: Set<UNNotificationCategory> = [
-                UNNotificationCategory(identifier: "RESTART_OPEN", actions: [restart, open],
+                UNNotificationCategory(identifier: "RESTART_LOGS", actions: [restart, serverLogs],
                                        intentIdentifiers: [], options: []),
-                UNNotificationCategory(identifier: "OPEN_LOGS", actions: [openLogs],
+                UNNotificationCategory(identifier: "OPEN_LOGS", actions: [buildLogs],
                                        intentIdentifiers: [], options: []),
-                UNNotificationCategory(identifier: "OPEN", actions: [open],
-                                       intentIdentifiers: [], options: []),
-                UNNotificationCategory(identifier: "FREE_MEMORY", actions: [stopOthers, open],
+                UNNotificationCategory(identifier: "FREE_MEMORY", actions: [stopOthers],
                                        intentIdentifiers: [], options: []),
             ]
             UNUserNotificationCenter.current().setNotificationCategories(categories)

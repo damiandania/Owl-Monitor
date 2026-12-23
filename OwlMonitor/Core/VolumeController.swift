@@ -272,14 +272,14 @@ final class VolumeController {
             // A start cancelled in the middle (sleep, turned off) is not a failure worth retrying.
             guard failure != .cancelled else { await finish(.off, reason: "starting"); return }
             failures += 1
-            note("software volume could not start on \(output.name) (attempt \(failures)) — \(failure.text)")
+            note("software volume could not start on \(output.name) (attempt \(failures)) — \(failure.text)", level: .warning)
             await finish(.off, reason: failure.reason)
             scheduleRetry(silent: failure.isSilentToProbe)
             return
         }
         failures = 0
         retryTask?.cancel()
-        note("software volume on \(output.name) (device \(output.id), \(output.transport))")
+        note("software volume on \(output.name) (device \(output.id), \(output.transport))", level: .info)
         engineTransport = output.transport
         lastOthersPlaying = Date()
         stalledTicks = 0
@@ -633,7 +633,7 @@ final class VolumeController {
     private func guardRebuild(_ why: String) async {
         let now = Date()
         guard VolumeEngineGuard.mayRebuild(previous: guardRebuilds, now: now) else {
-            note("the engine keeps failing (\(why)) — stopping it so the original audio plays", watchdog: true)
+            note("the engine keeps failing (\(why)) — stopping it so the original audio plays", watchdog: true, level: .error)
             await stopEngine()
             failures += 1
             await finish(.off, reason: "failed: the audio engine kept stalling")
@@ -641,9 +641,9 @@ final class VolumeController {
             return
         }
         guardRebuilds = guardRebuilds.filter { now.timeIntervalSince($0) < VolumeEngineGuard.rebuildWindow } + [now]
-        note("rebuilding the engine: \(why)", watchdog: true)
+        note("rebuilding the engine: \(why)", watchdog: true, level: .warning)
         await forceRestart()
-        if mode != .software { note("rebuild failed (\(reason ?? "?")) — engine stopped, original audio unmuted", watchdog: true) }
+        if mode != .software { note("rebuild failed (\(reason ?? "?")) — engine stopped, original audio unmuted", watchdog: true, level: .error) }
     }
 
     /// Every minute: does the audio server hold a sleep assertion on OUR behalf, with nothing else playing for
@@ -675,9 +675,11 @@ final class VolumeController {
     }
 
     /// Log to the unified log (subsystem `app.owlmonitor.volume`) and to the app's own event log.
-    private func note(_ message: String, watchdog: Bool = false) {
+    /// `level` — save it in the activity log at that level; nil keeps it in memory only (the engine
+    /// pauses and resumes with every silence, which would crowd out the 1000 saved records).
+    private func note(_ message: String, watchdog: Bool = false, level: ActivityRecord.Level? = nil) {
         (watchdog ? VolumeLog.watchdog : VolumeLog.engine).notice("\(message, privacy: .public)")
-        AppLog.shared.event("Volume: " + message)
+        if let level { AppLog.shared.record(level, "Volume: " + message) } else { AppLog.shared.trace("Volume: " + message) }
     }
 
     // MARK: - State
@@ -761,7 +763,7 @@ final class VolumeController {
             Task { @MainActor in
                 guard let self else { return }
                 self.promptShowing = false
-                self.note("System Audio Recording permission \(granted ? "granted" : "denied")")
+                self.note("System Audio Recording permission \(granted ? "granted" : "denied")", level: granted ? .info : .warning)
                 await self.refresh()
             }
         }

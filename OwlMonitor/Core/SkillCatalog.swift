@@ -8,8 +8,12 @@ enum SkillCatalog {
         let directory: URL
         let root: URL
         let description: String?
+        /// Every skills root holding a copy of this skill (".claude", ".agents", ".codex"), so the
+        /// list can show which agents see it.
+        var mirrors: [String] = []
 
         var id: String { directory.path }
+        var file: URL { directory.appendingPathComponent("SKILL.md") }
         var name: String { directory.lastPathComponent }
         var source: String { root.deletingLastPathComponent().lastPathComponent }
     }
@@ -21,12 +25,20 @@ enum SkillCatalog {
         // `.claude` is the canonical location for new skills. Keep its entry when the same skill is
         // mirrored in `.agents` or `.codex`, so Settings never shows duplicate rows.
         var unique: [String: Skill] = [:]
+        var mirrors: [String: [String]] = [:]
         for root in skillRoots {
             for skill in skills(in: base.appendingPathComponent(root, isDirectory: true)) {
+                mirrors[skill.name, default: []].append(skill.source)
                 if unique[skill.name] == nil { unique[skill.name] = skill }
             }
         }
-        return unique.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return unique.values
+            .map { skill in
+                var skill = skill
+                skill.mirrors = mirrors[skill.name] ?? [skill.source]
+                return skill
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private static func skills(in root: URL) -> [Skill] {
@@ -69,14 +81,15 @@ enum SkillCatalog {
         return nil
     }
 
-    /// Removes every mirrored copy of one skill inside this scope. Only folders that actually contain
-    /// `SKILL.md` are eligible, so similarly named non-skill folders are left untouched.
+    /// Moves every mirrored copy of one skill inside this scope to the Trash (so a mistake can be put
+    /// back from Finder). Only folders that actually contain `SKILL.md` are eligible, so similarly
+    /// named non-skill folders are left untouched.
     static func removeAllCopies(named name: String, at base: URL) throws {
         let copies = skillRoots.flatMap { root in
             skills(in: base.appendingPathComponent(root, isDirectory: true)).filter { $0.name == name }
         }
         for copy in copies {
-            try FileManager.default.removeItem(at: copy.directory)
+            try FileManager.default.trashItem(at: copy.directory, resultingItemURL: nil)
         }
     }
 

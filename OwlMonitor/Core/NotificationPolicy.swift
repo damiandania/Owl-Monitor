@@ -19,8 +19,8 @@ enum NotificationPolicy {
     static func classify(_ event: SupervisionEvent) -> (NotificationCategory, NotificationSeverity, NotificationAction) {
         switch event {
         case .hung:                       return (.failures, .passive, .none)
-        case .crashed:                    return (.failures, .urgent,  .restartOpen)
-        case .failed:                     return (.failures, .urgent,  .restartOpen)
+        case .crashed:                    return (.failures, .urgent,  .restart)
+        case .failed:                     return (.failures, .urgent,  .restart)
         case .oomRetry:                   return (.failures, .passive, .none)
         case .recycled:                   return (.recovery, .passive, .none)
         case .recovered:                  return (.recovery, .passive, .none)
@@ -68,14 +68,14 @@ enum NotificationPolicy {
     static func machineUnderPressure(reason: String) -> NotificationItem {
         NotificationItem(title: String(localized: "Machine under pressure"),
                          body: reason.isEmpty ? String(localized: "The machine is stuck.") : reason,
-                         category: .pressure, severity: .urgent, projectID: nil, action: .open)
+                         category: .pressure, severity: .urgent, projectID: nil, action: .none)
     }
 
     /// Posted when the machine recovers from a pressure episode we previously warned about.
     static func pressureCleared() -> NotificationItem {
         NotificationItem(title: String(localized: "System pressure cleared"),
                          body: String(localized: "The machine is no longer under pressure."),
-                         category: .pressure, severity: .passive, projectID: nil, action: .open)
+                         category: .pressure, severity: .passive, projectID: nil, action: .none)
     }
 
     /// Posted on launch when a persisted store (projects.json / settings.json) was unreadable: the
@@ -100,7 +100,7 @@ enum NotificationPolicy {
             ? String(localized: "\(name) is building outside Owl Monitor. Run builds via ‘owl-monitor build’ so the server is stopped first.")
             : String(localized: "\(name) is running outside Owl Monitor. Start servers via ‘owl-monitor up’ so they're supervised.")
         return NotificationItem(title: title, body: body, category: .pressure,
-                                severity: .passive, projectID: nil, action: .open)
+                                severity: .passive, projectID: nil, action: .none)
     }
 
     /// Posted after auto-closing orphaned dev processes to relieve pressure.

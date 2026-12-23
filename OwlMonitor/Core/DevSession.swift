@@ -110,6 +110,13 @@ final class DevSession {
     /// When set, this command is launched instead of the project's dev command — used to run the
     /// production-build **preview** (`npm run preview` / `next start`) through the same supervisor.
     let commandOverride: String?
+    /// "dev server" or "preview", for the activity log.
+    private var kindLabel: String { commandOverride == nil ? "dev server" : "preview" }
+    /// Why the next `start()` happens when it isn't the caller who says (a recycle, an auto-restart).
+    private var pendingCause: String?
+    /// The last start or stop, with its time and cause ("stopped 2026-12-23 10:14:05 — build of
+    /// Portfolio paused it for RAM"), for `status --json`.
+    private(set) var lastChange: String?
 
     init(project: Project, commandOverride: String? = nil) {
         self.project = project
@@ -139,8 +146,13 @@ final class DevSession {
         if lastKnownPort == nil { lastKnownPort = port }
     }
 
-    func start(memoryGB: Int, reservedPorts: Set<Int> = []) {
+    /// `cause` — why it starts, written to the activity log and this server's log ("owl-monitor up —
+    /// Claude Code in ~/Dev/X", "back after the build of Portfolio"). nil: the cause a recycle or an
+    /// auto-restart left in `pendingCause`, if any.
+    func start(memoryGB: Int, reservedPorts: Set<Int> = [], cause: String? = nil) {
         guard !state.isActive else { return }
+        let why = cause ?? pendingCause
+        pendingCause = nil
         state = .launching
         stopping = false
         recycling = false
@@ -151,7 +163,9 @@ final class DevSession {
         detectedPort = nil
         urlSeenAt = nil
         startedAt = Date()
-        openLogFile()
+        openLogFile(cause: why)
+        lastChange = "started \(ActivityLog.stamp(Date()))" + (why.map { " — \($0)" } ?? "")
+        AppLog.shared.event("Started the \(kindLabel) (\(memoryGB) GB heap)", project: project, cause: why)
 
         // Resolve the user's real PATH (fnm/nvm/Homebrew live in the interactive rc file) and export
         // it into our environment BEFORE spawning, so the non-interactive `zsh -lc` server inherits a
@@ -160,7 +174,7 @@ final class DevSession {
         // once at startup) so it covers auto-restarts/recycles too, and so fnm's ephemeral per-shell
         // PATH dir is freshly resolved rather than stale. See ShellEnvironment.
         if ShellEnvironment.applyResolvedPATH() == nil {
-            AppLog.shared.event("DevSession: could not resolve the user shell PATH for \(project.name) — using inherited PATH")
+            AppLog.shared.warning("Could not resolve the login shell's PATH — using the inherited one", project: project)
         }
 
         let baseCommand = commandOverride ?? project.devCommand ?? Detector.detect(path: project.path).devCommand
@@ -211,7 +225,7 @@ final class DevSession {
         guard let proc = SpawnedProcess.spawn(command: command, cwd: project.path, wantsStdin: true) else {
             lastError = "spawn failed — could not start the dev command"
             state = .failed("spawn failed")
-            AppLog.shared.event("DevSession: spawn failed for \(project.name) — cmd: \(launch)")
+            AppLog.shared.error("Could not start the \(kindLabel): spawn failed — \(launch)", project: project, cause: why)
             return
         }
         pid = proc.pid
@@ -244,7 +258,9 @@ final class DevSession {
             guard let self, !self.hasBeenHealthy, case .launching = self.state else { return }
             self.hasBeenHealthy = true
             self.state = .running(port: self.effectivePort ?? 3000)
-            self.append(line: "warn: no HTTP within warm-up window — assuming running")
+            self.lifecycle("warn: no HTTP within warm-up window — assuming running")
+            AppLog.shared.warning("No HTTP answer on :\(self.effectivePort.map(String.init) ?? "?") within \(Int(window.components.seconds)) s — assumed running, not verified",
+                                  project: self.project)
         }
 
         startSampling()
@@ -407,19 +423,27 @@ final class DevSession {
         if stdinFD >= 0 { close(stdinFD); stdinFD = -1 }
     }
 
-    func stop() {
+    /// `cause` — why it stops ("build of Portfolio paused it for RAM", "idle for 30 min"), written to
+    /// the activity log and this server's log.
+    func stop(cause: String? = nil) {
+        let wasRunning = state.isActive || pid > 0
         stopping = true
         recycling = false
+        pendingCause = nil
         graceTask?.cancel()
         sampleTask?.cancel()
         healthTask?.cancel()
         closeStdin()
+        if wasRunning {
+            lastChange = "stopped \(ActivityLog.stamp(Date()))" + (cause.map { " — \($0)" } ?? "")
+            AppLog.shared.event("Stopped the \(kindLabel)", project: project, cause: cause)
+        }
         guard pid > 0 else {
             state = .stopped(code: 0)
             return
         }
         let target = pid
-        append(line: "stop: SIGTERM → kill tree \(target)")
+        lifecycle("stop: SIGTERM → kill tree \(target)" + (cause.map { " — \($0)" } ?? ""))
         ProcessSupport.gracefulKillTree(target)
     }
 
@@ -481,10 +505,14 @@ final class DevSession {
 
     private func append(line: String) { append(lines: [line]) }
 
+    /// A line about the server's life (start, stop, exit, crash, health), stamped with the time so it
+    /// can be matched against the activity log and the other projects' logs.
+    private func lifecycle(_ line: String) { append(line: "[\(ActivityLog.clock(Date()))] \(line)") }
+
     /// Mirrors this project's session log (ANSI-stripped) to its OWN file so it can be followed live
     /// from a terminal (`owl-monitor logs [path]`) and so one project's output never clobbers
     /// another's. Previous runs are retained (a crash log survives the next launch) up to a size cap.
-    private func openLogFile() {
+    private func openLogFile(cause: String?) {
         let fm = FileManager.default
         try? fm.createDirectory(at: Project.logsDirectory, withIntermediateDirectories: true)
         let url = project.logFileURL
@@ -493,9 +521,10 @@ final class DevSession {
             fm.createFile(atPath: url.path, contents: Data())   // fresh start (new file or rotated)
         }
         logFile = try? FileHandle(forWritingTo: url)
-        if logFile == nil { AppLog.shared.event("DevSession: could not open log file for \(project.name) at \(url.path)") }
+        if logFile == nil { AppLog.shared.error("Could not open the log file at \(url.path)", project: project) }
         logFile?.seekToEndOfFile()
-        if let header = "\n===== \(project.name) — new run =====\n".data(using: .utf8) {
+        let why = cause.map { " · \($0)" } ?? ""
+        if let header = "\n===== \(project.name) — new run · \(ActivityLog.stamp(Date()))\(why) =====\n".data(using: .utf8) {
             logFile?.write(header)
         }
     }
@@ -519,7 +548,7 @@ final class DevSession {
         process?.release()
 
         if recycling {
-            append(line: "recycle: old tree exited (code \(code)) — relaunching")
+            lifecycle("recycle: old tree exited (code \(code)) — relaunching")
             relaunchAfterRecycle()
             return
         }
@@ -528,7 +557,7 @@ final class DevSession {
         healthTask = nil
         switch state {
         case .running, .launching, .degraded:
-            append(line: "exit: process exited (code \(code))")
+            lifecycle("exit: process exited (code \(code))")
             if stopping || code == 0 {
                 state = .stopped(code: 0)
                 lastError = nil
@@ -537,9 +566,10 @@ final class DevSession {
                 // (onHeapEscalated → autoHeapGB) so the next launch starts there, not back at 4.
                 if project.memoryAuto { onHeapEscalated?(bigger) }
                 lastError = "out of memory — relaunching with \(bigger) GB heap"
-                append(line: "oom: out-of-memory detected — relaunching with \(bigger) GB heap")
-                AppLog.shared.event("DevSession: \(project.name) OOM (exit \(code)) — retrying with \(bigger) GB")
+                lifecycle("oom: out-of-memory detected — relaunching with \(bigger) GB heap")
+                AppLog.shared.warning("Out of memory (exit \(code)) — relaunching with \(bigger) GB", project: project)
                 onEvent?(.oomRetry(project: project.name, newHeapGB: bigger))
+                pendingCause = "out of memory (exit \(code)): relaunch with \(bigger) GB"
                 scheduleRestart(memoryGB: bigger, delaySeconds: 1)
             } else if hasBeenHealthy, crashRestarts < crashRestartLimit {
                 // A server that WAS up then died → bounded auto-restart with exponential backoff
@@ -548,9 +578,10 @@ final class DevSession {
                 crashRestarts += 1
                 let backoff = min(8, 1 << (crashRestarts - 1))
                 lastError = "exited with code \(code) — auto-restarting (\(crashRestarts)/\(crashRestartLimit))"
-                append(line: "crash: exit \(code) — auto-restarting in \(backoff)s (\(crashRestarts)/\(crashRestartLimit))")
-                AppLog.shared.event("DevSession: \(project.name) crashed (exit \(code)) — auto-restart \(crashRestarts)/\(crashRestartLimit)")
+                lifecycle("crash: exit \(code) — auto-restarting in \(backoff)s (\(crashRestarts)/\(crashRestartLimit))")
+                AppLog.shared.warning("Crashed (exit \(code)) — auto-restart \(crashRestarts)/\(crashRestartLimit) in \(backoff) s", project: project)
                 onEvent?(.crashed(project: project.name, code: code))
+                pendingCause = "auto-restart \(crashRestarts)/\(crashRestartLimit) after a crash (exit \(code))"
                 scheduleRestart(memoryGB: lastMemoryGB, delaySeconds: backoff)
             } else {
                 // Give up. Keep an OOM hint if that's what it looked like, else the plain exit cause.
@@ -559,10 +590,13 @@ final class DevSession {
                     : "exited with code \(code)"
                 state = .failed(lastError ?? "exited with code \(code)")
                 onEvent?(.failed(project: project.name, reason: lastError ?? "exited with code \(code)"))
-                AppLog.shared.event("DevSession: \(project.name) crashed (exit \(code)) — giving up after \(crashRestarts) auto-restarts")
+                AppLog.shared.error(hasBeenHealthy
+                    ? "Crashed (exit \(code)) — gave up after \(crashRestarts) auto-restarts"
+                    : "Exited with code \(code) before it ever answered — not restarted (\(lastError ?? "exited"))",
+                    project: project)
             }
         default:
-            append(line: "exit: process exited (code \(code))")
+            lifecycle("exit: process exited (code \(code))")
         }
     }
 
@@ -709,7 +743,7 @@ final class DevSession {
                         self.crashRestarts = 0
                     }
                     if firstTime {
-                        self.append(line: "ok: server is responding on :\(port)")
+                        self.lifecycle("ok: server is responding on :\(port)")
                         if let began = self.startedAt {
                             let total = Date().timeIntervalSince(began)
                             // Only a URL printed BEFORE the server answered is a milestone of the launch.
@@ -718,7 +752,8 @@ final class DevSession {
                         }
                     }
                     if recovering {
-                        self.append(line: "ok: health recovered")
+                        self.lifecycle("ok: health recovered")
+                        AppLog.shared.event("Responding again", project: self.project)
                         self.onEvent?(.recovered(project: self.project.name))
                     }
                     self.state = .running(port: port)
@@ -726,10 +761,12 @@ final class DevSession {
                     self.stableProbes = 0
                     // Was healthy and stopped responding → strike toward recycle.
                     self.strikes += 1
-                    self.append(line: "warn: health probe failed (\(self.strikes)/\(self.strikeLimit))")
+                    self.lifecycle("warn: health probe failed (\(self.strikes)/\(self.strikeLimit))")
                     if self.strikes >= self.strikeLimit {
-                        self.recycle()
+                        self.recycle(cause: "stopped responding (\(self.strikeLimit) failed health probes in a row)")
                     } else {
+                        AppLog.shared.warning("Not responding on :\(port) (health probe \(self.strikes)/\(self.strikeLimit))",
+                                              project: self.project)
                         self.state = .degraded(strikes: self.strikes)
                         self.onEvent?(.hung(project: self.project.name))
                     }
@@ -759,14 +796,17 @@ final class DevSession {
     }
 
     /// Kill the whole tree and relaunch with the last memory setting.
-    func recycle() {
+    /// `cause` — why ("stopped responding", "owl-monitor restart — …", "Restart from the Server menu").
+    func recycle(cause: String? = nil) {
         guard !recycling else { return }
         recycling = true
         recycleCount += 1
         state = .recycling
-        append(line: "recycle: kill tree + relaunch")
+        lifecycle("recycle: kill tree + relaunch" + (cause.map { " — \($0)" } ?? ""))
         onEvent?(.recycled(project: project.name))
-        AppLog.shared.event("DevSession: recycling \(project.name) (recycle #\(recycleCount), port \(effectivePort.map(String.init) ?? "?"))")
+        AppLog.shared.event("Restarting the \(kindLabel) (restart #\(recycleCount), port \(effectivePort.map(String.init) ?? "?"))",
+                            project: project, cause: cause)
+        pendingCause = "restart" + (cause.map { ": \($0)" } ?? "")
         healthTask?.cancel()
         sampleTask?.cancel()
         graceTask?.cancel()

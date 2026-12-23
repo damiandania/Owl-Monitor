@@ -11,7 +11,7 @@ extension AppState {
         guard builds[project.id]?.isRunning != true else { return }
         // Reuse the autoscaling build loop so a UI-triggered build also retries 4→6→8 on OOM. The
         // build tab follows each attempt as `builds[project.id]` is replaced.
-        Task { @MainActor in _ = await runBuildAndWait(project) }
+        Task { @MainActor in _ = await runBuildAndWait(project, cause: "from Owl Monitor") }
     }
 
     /// Build a project and WAIT for completion, returning the finished BuildRunner. Backs the
@@ -22,7 +22,7 @@ extension AppState {
     /// OOM autoscaler: starts at the build's effective heap and, in AUTO mode, retries with the next
     /// step (4→6→8) on an out-of-memory failure, persisting the learned level (`buildAutoHeapGB`) so
     /// the next build starts there. Returns the LAST BuildRunner (success, or the final failure).
-    func runBuildAndWait(_ project: Project) async -> BuildRunner {
+    func runBuildAndWait(_ project: Project, cause: String) async -> BuildRunner {
         selectedTerminalID = "b:\(project.id)"
         // Already building this project → attach to it and await the same completion.
         if let existing = builds[project.id], existing.isRunning {
@@ -38,21 +38,21 @@ extension AppState {
 
         // Only one of dev/build/preview runs per project — stop this project's dev/preview, and start it
         // again once the build is done. OTHER projects' servers are paused for RAM and relaunched too — but
-        // only when RAM is short (always on a small Mac); on a roomy one the build runs beside them.
+        // only on a small Mac or at critical kernel memory pressure; otherwise the build runs beside them.
         let live = liveServers   // with their ports, read before anything is stopped
         var resume = live.filter { $0.projectID == project.id && $0.kind != .worker }
         stopSiblings(of: "build", for: project)
         let holdRAM = MemoryGuard.shouldPauseServersForBuild(
-            systemGB: systemRAMGB, buildHeapGB: effectiveBuildMemoryGB(for: project),
-            memUsed: systemSampler.systemMemUsed, memTotal: systemSampler.totalMem,
-            memoryLevel: Int(dm_memory_pressure_level()))
+            systemGB: systemRAMGB, memoryLevel: Int(dm_memory_pressure_level()))
         if holdRAM {
             buildsHoldingRAM.insert(project.id)
+            let why = systemRAMGB < MemoryGuard.roomyRAMGB ? "a Mac under \(MemoryGuard.roomyRAMGB) GB" : "critical memory pressure"
+            AppLog.shared.warning("Build: \(why) — pausing the other projects' servers until it ends", project: project)
             let paused = Set(pauseActiveServersForBuild(buildName: project.name, excluding: project.id))
             resume += live.filter { $0.kind == .dev && paused.contains($0.projectID) }
         } else {
             let freeGB = max(0, systemSampler.totalMem - systemSampler.systemMemUsed) / 1_073_741_824
-            AppLog.shared.event(String(format: "Build %@: %.1f GB free — the other servers keep running", project.name, freeGB))
+            AppLog.shared.trace(String(format: "Build %@: %.1f GB free, no critical pressure — the other servers keep running", project.name, freeGB))
         }
         serversAwaitingBuild += resume
         holdPorts(for: resume)   // nothing launched during the build takes them
@@ -74,7 +74,7 @@ extension AppState {
         let pressureWatch = startBuildPressureWatch()
         defer { pressureWatch.cancel() }
 
-        return await autoscaleBuild(project)
+        return await autoscaleBuild(project, cause: cause)
     }
 
     /// The active build if it belongs to `project`, else nil.
@@ -88,10 +88,7 @@ extension AppState {
     /// Only called when `MemoryGuard.shouldPauseServersForBuild` says RAM is short.
     private func pauseActiveServersForBuild(buildName: String, excluding excludedID: Project.ID) -> [Project.ID] {
         let ids = sessions.compactMap { $0.key != excludedID && $0.value.state.isActive ? $0.key : nil }
-        for id in ids { sessions[id]?.stop() }
-        if !ids.isEmpty {
-            AppLog.shared.event("Build \(buildName): paused \(ids.count) dev server(s) to free RAM")
-        }
+        for id in ids { sessions[id]?.stop(cause: "the build of \(buildName) paused it for RAM") }
         return ids
     }
 
@@ -111,8 +108,9 @@ extension AppState {
 
     /// Run the build, retrying with the next heap step (4→6→8) on an OOM in AUTO mode and persisting
     /// the learned level. Returns the last BuildRunner (success, or the final failure).
-    private func autoscaleBuild(_ project: Project) async -> BuildRunner {
+    private func autoscaleBuild(_ project: Project, cause: String) async -> BuildRunner {
         var heapGB = effectiveBuildMemoryGB(for: project)
+        var retryCause: String?
         while true {
             let build = BuildRunner(project: project)
             build.onEvent = { [weak self] event in
@@ -122,7 +120,7 @@ extension AppState {
             // Set onFinish BEFORE start() so the exit can't race ahead of our continuation.
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                 build.onFinish = { _ in cont.resume() }
-                build.start(memoryGB: heapGB)
+                build.start(memoryGB: heapGB, cause: retryCause ?? cause)
             }
             let code = build.result ?? -1
             // Remember a successful build's duration as the ETA for the next build's progress bar.
@@ -134,7 +132,8 @@ extension AppState {
             else { return build }
             setBuildAutoHeapGB(next, for: project.id)   // persist the learned level before retrying
             heapGB = next
-            AppLog.shared.event("Build \(project.name) OOM (exit \(code)) — retrying with \(next) GB")
+            retryCause = "retry with \(next) GB after running out of memory (\(cause))"
+            AppLog.shared.warning("Build ran out of memory (exit \(code)) — retrying with \(next) GB", project: project)
         }
     }
 }

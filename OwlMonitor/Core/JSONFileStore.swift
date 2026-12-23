@@ -52,7 +52,7 @@ final class JSONFileStore<Payload: Codable> {
         }
         // Present but undecodable → corruption. Preserve it, never overwrite silently.
         let backup = backUpCorruptFile()
-        AppLog.shared.event("\(label): unreadable (corrupt) — backed up to "
+        AppLog.shared.error("\(label): unreadable (corrupt) — backed up to "
             + "\(backup?.lastPathComponent ?? "<backup failed>") and continuing with defaults")
         return .corrupt(backup: backup)
     }
@@ -62,7 +62,7 @@ final class JSONFileStore<Payload: Codable> {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(Envelope(version: version, data: payload)) else { return }
         do { try data.write(to: fileURL, options: .atomic) }
-        catch { AppLog.shared.event("\(label): failed to save — \(error.localizedDescription)") }
+        catch { AppLog.shared.error("\(label): failed to save — \(error.localizedDescription)") }
     }
 
     /// Move the corrupt file aside to `<name>.corrupt-<unixtime>` so it's preserved for recovery and

@@ -51,21 +51,21 @@ struct MenuBarView: View {
             var parts: [String] = []
             if let five = q.fiveHour { parts.append("5h " + left(five)) }
             if let seven = q.sevenDay { parts.append("7d " + left(seven)) }
-            return parts.isEmpty ? "Waiting for a reading" : parts.joined(separator: " · ") + " left"
+            return parts.isEmpty ? String(localized: "Waiting for a reading") : String(localized: "\(parts.joined(separator: " · ")) left")
         case .gpt:
             guard let q = app.codexQuota else { return "—" }
             guard q.status == .ok else { return statusText(q.status) }
-            guard let w = q.primary ?? q.secondary else { return "Select to start reading" }
-            return left(w.usedPercent) + " left"
+            guard let w = q.primary ?? q.secondary else { return String(localized: "Select to start reading") }
+            return String(localized: "\(left(w.usedPercent)) left")
         }
     }
 
     private func statusText(_ status: QuotaStatus) -> String {
         switch status {
         case .ok: ""
-        case .notInstalled: "CLI not installed"
-        case .signedOut: "Signed out — sign in again"
-        case .unavailable: "No data — retrying"
+        case .notInstalled: String(localized: "CLI not installed")
+        case .signedOut: String(localized: "Signed out")
+        case .unavailable: String(localized: "No data, retrying")
         }
     }
 
@@ -136,7 +136,7 @@ struct MenuBarView: View {
 
                 if let primary {
                     RoundActionButton(running: primary.status.showsStop,
-                                      help: (primary.status.showsStop ? "Stop " : "Start ") + project.name,
+                                      help: primary.status.showsStop ? String(localized: "Stop \(project.name)") : String(localized: "Start \(project.name)"),
                                       action: primary.onToggle)
                 }
             }
@@ -186,7 +186,6 @@ struct MenuBarView: View {
 
     private var machineTile: some View {
         let s = app.systemSampler
-        let gb = 1_073_741_824.0
         return VStack(alignment: .leading, spacing: 9) {
             usageMeter("CPU", percent: s.systemCPU)
             usageMeter("RAM", percent: s.systemMemPercent)
@@ -194,8 +193,7 @@ struct MenuBarView: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
         .background(.fill.secondary, in: PanelTile.shape)
-        .help(String(format: "CPU %.0f%% · Memory %.1f of %.0f GB in use",
-                     s.systemCPU, s.systemMemUsed / gb, s.totalMem / gb))
+        .help("CPU \(ValueText.percent(s.systemCPU)) · Memory \(ValueText.memory(s.systemMemUsed, of: s.totalMem))")
     }
 
     /// A labelled capacity meter — the system level indicator (`Gauge`, `.linearCapacity`) — whose fill
@@ -204,7 +202,7 @@ struct MenuBarView: View {
     private func usageMeter(_ title: String, percent: Double) -> some View {
         let value = min(max(percent, 0), 100)
         let tint: Color = value >= 90 ? .red : value >= 75 ? .orange : .primary
-        let reading = String(format: "%.0f%%", value)
+        let reading = ValueText.percent(value)
         return HStack(spacing: 7) {
             Text(verbatim: title)
                 .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -402,7 +400,7 @@ private struct KeepAwakeTile: View {
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
         }
         .buttonStyle(ModuleButtonStyle(shape: PanelTile.shape, lit: choicesShown))
-        .help(active ? "Keep Awake is ON — the Mac won't sleep or dim its display"
+        .help(active ? "The Mac won't sleep or dim its display"
                      : "Keep the Mac from sleeping or dimming its display")
     }
 
@@ -429,8 +427,8 @@ private struct KeepAwakeChoices: View {
     let done: () -> Void
 
     private static let durations: [(label: String, name: LocalizedStringKey, seconds: TimeInterval?)] = [
-        ("15m", "15 minutes", 15 * 60), ("30m", "30 minutes", 30 * 60), ("1h", "1 hour", 60 * 60),
-        ("2h", "2 hours", 2 * 60 * 60), ("∞", "Until turned off", nil),
+        ("15m", "15 Minutes", 15 * 60), ("30m", "30 Minutes", 30 * 60), ("1h", "1 Hour", 60 * 60),
+        ("2h", "2 Hours", 2 * 60 * 60), ("∞", "Until turned off", nil),
     ]
 
     var body: some View {
@@ -529,10 +527,8 @@ private struct RoundActionButton: View {
 }
 
 /// One run-control inside an expanded project: icon · title · status · uptime · port · play/stop.
-/// The PLAY button is revealed on hover; a STOP button is always visible.
 private struct ControlRowView: View {
     let control: RunControl
-    @State private var hovering = false
 
     var body: some View {
         let showsStop = control.status.showsStop
@@ -557,11 +553,7 @@ private struct ControlRowView: View {
                     .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless).controlSize(.small)
-            .help((showsStop ? "Stop " : "Start ") + control.title.lowercased())
-            .opacity(showsStop || hovering ? 1 : 0)
-            .allowsHitTesting(showsStop || hovering)
+            .help(showsStop ? "Stop \(control.title)" : "Start \(control.title)")
         }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 }

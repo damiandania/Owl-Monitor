@@ -133,10 +133,15 @@ final class PressureManager {
                 && !Self.isOwnedByUs(row.id)
         }
         guard !orphans.isEmpty else { return }
+        // Record each one's command line before it's gone: what was taken for a dev server, and why.
+        for row in orphans {
+            let argv = String(AppState.argv(of: row.id).prefix(200))
+            AppLog.shared.warning("Closed an orphaned dev process: \(row.name) (pid \(row.id)) — \(argv)",
+                                  cause: "memory pressure: it ran outside Owl Monitor (auto-close orphans is on)")
+        }
         orphans.forEach { AppState.killPid($0.id) }
         let names = orphans.map(\.name).joined(separator: ", ")
         app.route(NotificationPolicy.orphansClosed(count: orphans.count, names: names))
-        AppLog.shared.event("Pressure: auto-closed \(orphans.count) orphan(s): \(names)")
     }
 
     /// (Re)compute the kill suggestions: heuristic instantly, refined by Haiku. Managed servers are
@@ -179,10 +184,10 @@ final class PressureManager {
     /// supervisor; a foreign process gets SIGTERM, escalating to SIGKILL if still alive.
     func killSuggestion(_ rec: ResourceAdvisor.Recommendation) {
         if rec.action == .stopDevServer || rec.id == -1 {
-            // The suggestion's id is the server's synthetic id (-pid) — stop THAT server; if it
-            // doesn't map to a live session, fall back to stopping all.
-            if let s = app.sessions.values.first(where: { $0.pid == -rec.id }) { s.stop() }
-            else { app.stopAllSessions() }
+            // The suggestion's id is the server's synthetic id (-pid): stop THAT server. Only the
+            // aggregated row (-1) means every one; an id that is gone has already stopped.
+            let cause = "memory pressure: a kill suggestion you accepted"
+            if rec.id == -1 { app.stopAllSessions(cause: cause) } else { app.stopServer(rowID: rec.id, cause: cause) }
         } else if rec.id > 0 {
             AppState.killPid(rec.id)
         }

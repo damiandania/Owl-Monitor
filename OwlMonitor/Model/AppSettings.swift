@@ -30,6 +30,10 @@ struct AppSettings: Codable, Sendable, Equatable {
     var bars: [String]
     /// Show the live metric timeline charts (Activity timeline accordion + per-project charts).
     var showCharts: Bool
+    /// The status bar beside the notch, while the built-in display is the only one.
+    var showNotchBar: Bool
+    /// The menu-bar item that takes over from it with an external display.
+    var showMenuBarItem: Bool
     /// UI appearance: "system" (follow macOS), "light", or "dark".
     var theme: String
     /// Terminal/log appearance: "app" (follow the app theme), "dark", or "light".
@@ -60,6 +64,8 @@ struct AppSettings: Codable, Sendable, Equatable {
          volumeMuted: Bool = false,
          bars: [String] = AppSettings.defaultBars,
          showCharts: Bool = true,
+         showNotchBar: Bool = true,
+         showMenuBarItem: Bool = true,
          theme: String = "system",
          terminalTheme: String = "dark",
          language: String = "system",
@@ -81,6 +87,8 @@ struct AppSettings: Codable, Sendable, Equatable {
         self.volumeMuted = volumeMuted
         self.bars = bars
         self.showCharts = showCharts
+        self.showNotchBar = showNotchBar
+        self.showMenuBarItem = showMenuBarItem
         self.theme = theme
         self.terminalTheme = terminalTheme
         self.language = language
@@ -94,7 +102,7 @@ struct AppSettings: Codable, Sendable, Equatable {
 
     // Tolerant decode so older settings.json (missing keys) still loads.
     enum CodingKeys: String, CodingKey {
-        case browser, editor, analysisModel, autoCloseOrphans, defaultMemoryGB, shareHeapBudget, idleStopMinutes, volumeEnabled, volumePercent, volumeMuted, bars, showCharts, theme, terminalTheme, language
+        case browser, editor, analysisModel, autoCloseOrphans, defaultMemoryGB, shareHeapBudget, idleStopMinutes, volumeEnabled, volumePercent, volumeMuted, bars, showCharts, showNotchBar, showMenuBarItem, theme, terminalTheme, language
         case notificationsEnabled, notifyFailures, notifyRecovery, notifyBuilds, notifyPressure, notifyWebhookURL
     }
     init(from decoder: Decoder) throws {
@@ -111,6 +119,8 @@ struct AppSettings: Codable, Sendable, Equatable {
         volumeMuted = try c.decodeIfPresent(Bool.self, forKey: .volumeMuted) ?? false
         bars = try c.decodeIfPresent([String].self, forKey: .bars) ?? AppSettings.defaultBars
         showCharts = try c.decodeIfPresent(Bool.self, forKey: .showCharts) ?? true
+        showNotchBar = try c.decodeIfPresent(Bool.self, forKey: .showNotchBar) ?? true
+        showMenuBarItem = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarItem) ?? true
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "system"
         terminalTheme = try c.decodeIfPresent(String.self, forKey: .terminalTheme) ?? "dark"
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? "system"

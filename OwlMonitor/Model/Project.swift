@@ -325,3 +325,6 @@ extension Project {
         return (removed, bytes)
     }
 }
+
+/// A project is what most activity-log records are about (see `AppLog`).
+extension Project: ActivitySubject {}

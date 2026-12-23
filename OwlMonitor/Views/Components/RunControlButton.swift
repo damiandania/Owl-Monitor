@@ -119,7 +119,7 @@ struct RunControlButton: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .tint(status == .idle ? nil : status.color)
-        .help(status.showsStop ? "Stop \(title.lowercased())" : "Start \(title.lowercased())")
+        .help(status.showsStop ? "Stop \(title)" : "Start \(title)")
         .accessibilityLabel("\(status.showsStop ? "Stop" : "Start") \(title)")
         .accessibilityValue(status.label)
 
@@ -148,7 +148,7 @@ struct RunControlButton: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .controlSize(.large)
-        .help("Show the \(title.lowercased()) error")
+        .help("Show \(title) Error")
         .popover(isPresented: $showError, arrowEdge: .bottom) {
             ErrorPopover(title: title, detail: error)
         }
@@ -167,7 +167,7 @@ private struct ErrorPopover: View {
                 Label("\(title) error", systemImage: "exclamationmark.triangle.fill")
                     .font(.headline).foregroundStyle(.red)
                 Spacer(minLength: 16)
-                CopyButton(text: detail, help: "Copy the \(title.lowercased()) error")
+                CopyButton(text: detail, help: String(localized: "Copy the error"))
             }
             ScrollView {
                 Text(detail.isEmpty ? "No output." : detail)

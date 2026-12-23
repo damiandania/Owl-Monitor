@@ -20,11 +20,13 @@ final class SleepGuard {
     private var systemAssertionID: IOPMAssertionID = 0
     private var displayAssertionID: IOPMAssertionID = 0
     private var autoOffTask: Task<Void, Never>?
+    /// Told when the guard goes on or off, for the activity log.
+    @ObservationIgnored var onChange: ((String) -> Void)?
 
     /// Enable for `duration` seconds, or indefinitely when `duration` is nil. Re-arms cleanly if
     /// already active (e.g. picking a new duration while it's running).
     func enable(for duration: TimeInterval? = nil) {
-        disable()
+        let previous = (systemAssertionID, displayAssertionID)
         let reason = "Owl Monitor: keep awake enabled" as CFString
         var sysID: IOPMAssertionID = 0
         var dispID: IOPMAssertionID = 0
@@ -34,10 +36,18 @@ final class SleepGuard {
         let dispOK = IOPMAssertionCreateWithName(
             kIOPMAssertionTypeNoDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
             reason, &dispID) == kIOReturnSuccess
-        guard sysOK || dispOK else { return }   // both failed — nothing held, stay off
+        guard sysOK || dispOK else {            // both failed: whatever was held stays as it was
+            onChange?("Keep Awake couldn't be turned on: macOS refused both power assertions")
+            return
+        }
+        // Released only now, so choosing a new duration never leaves a moment with nothing held.
+        for id in [previous.0, previous.1] where id != 0 { IOPMAssertionRelease(id) }
+        autoOffTask?.cancel(); autoOffTask = nil
+        activeUntil = nil; totalDuration = nil
         systemAssertionID = sysOK ? sysID : 0
         displayAssertionID = dispOK ? dispID : 0
         isActive = true
+        onChange?("Keep Awake on " + (duration.map { "for \(Int($0 / 60)) min" } ?? "until turned off"))
         guard let duration else { return }
         totalDuration = duration
         activeUntil = Date().addingTimeInterval(duration)
@@ -50,7 +60,7 @@ final class SleepGuard {
         autoOffTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, seconds)))
             guard !Task.isCancelled else { return }
-            self?.disable()
+            self?.disable(cause: "its time ran out")
         }
     }
 
@@ -115,7 +125,7 @@ final class SleepGuard {
         Self.snapshot(isActive: isActive, activeUntil: activeUntil, now: now)
     }
 
-    func disable() {
+    func disable(cause: String = "turned off") {
         autoOffTask?.cancel()
         autoOffTask = nil
         guard isActive else { return }
@@ -124,6 +134,7 @@ final class SleepGuard {
         isActive = false
         activeUntil = nil
         totalDuration = nil
+        onChange?("Keep Awake off: \(cause)")
     }
 
     /// Fraction of the chosen duration still remaining (1 = just started, 0 = about to expire); nil

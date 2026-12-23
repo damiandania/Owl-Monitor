@@ -25,7 +25,7 @@ Owl Monitor runs your dev servers the way a production process manager runs serv
 
 > **Why it exists.** A doubled `npm` wrapper once left an orphaned Nuxt process listening on `:3000` but unresponsive — pinning a CPU core and dragging the whole Mac down, with nothing obvious to kill. Owl Monitor does that supervision properly and *visibly*, so it can't happen quietly again.
 
-> **Built for small Macs, scales to big ones.** Owl Monitor is tuned for machines where **RAM is the bottleneck** — an 8 GB Mac juggling a dev server, a production build, an editor and a browser. It actively manages that scarcity instead of leaving you to babysit Activity Monitor: heap that **autoscales** to what each project actually needs (and remembers it), heaps **shared** so several servers together still fit in RAM, idle servers **stopped** automatically if you want, dev servers **paused** to make room for a build when RAM is short, **no zombie servers** left holding memory, and a **pressure system** that frees RAM *before* the machine grinds to a halt or the kernel starts SIGKILLing your build. Every limit follows the Mac it runs on — the heap ceilings, the RAM reserve and the build rule are worked out from its actual RAM, so on a 16 GB+ Mac a build runs beside your other servers unless memory is actually short.
+> **Built for small Macs, scales to big ones.** Owl Monitor is tuned for machines where **RAM is the bottleneck** — an 8 GB Mac juggling a dev server, a production build, an editor and a browser. It actively manages that scarcity instead of leaving you to babysit Activity Monitor: heap that **autoscales** to what each project actually needs (and remembers it), heaps **shared** so several servers together still fit in RAM, idle servers **stopped** automatically if you want, dev servers **paused** to make room for a build when RAM is short, **no zombie servers** left holding memory, and a **pressure system** that frees RAM *before* the machine grinds to a halt or the kernel starts SIGKILLing your build. Every limit follows the Mac it runs on — the heap ceilings, the RAM reserve and the build rule are worked out from its actual RAM, so on a 16 GB+ Mac a build runs beside your other servers unless the kernel reports critical memory pressure.
 
 <div align="center">
   <img src="docs/screenshots/dashboard.png" alt="Owl Monitor — a supervised dev server with live CPU / memory / swap meters and an integrated terminal" width="760" />
@@ -77,7 +77,7 @@ Reclaims memory **before** the machine stalls — both when it's detected as *st
 ### 🔨 Build runner — tuned for tight RAM
 - Runs the project's build as a **separate tracked tree** with its own Activity row and terminal tab; the **Build** button becomes a red **Stop build** while running. The CLI's `build` is **synchronous** — it waits for the build and reports the exit code plus a ✅/❌ verdict (so an agent or a script gets the real result).
 - **The whole build error is never lost.** Each build's complete output is mirrored to its own log file, so `owl-monitor build`'s printed tail (and a big tool dump like a Rollup `watchFiles` object that can bury the real message) never hides it: on failure the CLI prints `↳ full build log: <path>`, and `owl-monitor logs --build` prints the entire thing.
-- **Pauses the active dev servers** while building when RAM is short, and **starts everything it stopped again** when the build ends, the project's own dev server included: on an 8 GB Mac a build running alongside a multi-GB dev server gets SIGKILLed by the kernel before it can finish.
+- **Pauses the active dev servers** while building on a Mac under 16 GB (on a bigger one only at critical memory pressure), and **starts everything it stopped again** when the build ends, the project's own dev server included: on an 8 GB Mac a build running alongside a multi-GB dev server gets SIGKILLed by the kernel before it can finish.
 - **Autoscales the build heap** 4 → 6 → 8 on OOM, with its **own** learned level independent from the dev server's.
 - **Frees RAM around the build**: surfaces the resource advisor to close heavy non-essential apps and watches memory pressure to act **before** the kernel jetsams the build. Workers and services a build leaves behind (esbuild, Turbopack, a Next.js build worker) are swept when it ends, so the dev server relaunched next gets that RAM back. → [`docs/HEAP-AND-BUILD.md`](docs/HEAP-AND-BUILD.md)
 
@@ -96,13 +96,13 @@ Everything acts on the project selected in the sidebar:
 
 | Shortcut | Action | Shortcut | Action |
 |---|---|---|---|
-| ⌘R | Start / Restart | ⌘O | Open in Browser |
+| ⌘R | Start / Restart | ⇧⌘O | Open in Browser |
 | ⌘. | Stop | ⇧⌘C | Copy URL |
 | ⌥⌘. | Stop N Other Servers | ⇧⌘E | Open in Editor |
 | ⌘B | Build | ⌘K | Clear Log |
 | ⇧⌘P | Preview Production Build | ⌘1 – ⌘9 | Jump to a project (sidebar order) |
 
-Plus **Reveal in Finder**, and ⌘, for Settings.
+Plus **Open in Finder**, and ⌘, for Settings.
 
 ### 🔊 Software volume
 An HDMI monitor has no volume control, so macOS can't turn it down. Owl Monitor can: with **Settings → General → Sound → Software volume** (or `owl-monitor volume on`) it reads the system audio through a Core Audio *process tap* — the apps keep playing to the monitor, their original output muted while it reads — multiplies it by a gain, and plays the result on the real device. No driver to install, no admin password; if Owl Monitor quits or crashes, macOS drops the tap and the audio returns by itself. The cost is about 30 ms of added latency.
@@ -114,7 +114,7 @@ An HDMI monitor has no volume control, so macOS can't turn it down. Owl Monitor 
 - A volume *command* is consent: the first `up`/`down`/`set`/`mute` on an output with no volume of its own switches the software volume on (and asks for the permission if it was never asked).
 
 ### 🔌 CLI + central hub
-- Drive everything from any terminal: `owl-monitor up` (idempotent) · `build` (**synchronous**; when RAM is short it pauses the other servers to free it) · `status [--json]` · `stop` · `restart` · `logs -f` · `logs --build` (the full error of the last build). **One supervised server per project**, several concurrently; the CLI **auto-starts the app** if the hub isn't running (`--no-launch` turns that off for polling clients). Install it in one click from **Settings → Claude Code → Install CLI** (it's bundled in the app). → [CLI reference](#command-line-interface)
+- Drive everything from any terminal: `owl-monitor up` (idempotent) · `build` (**synchronous**; on a small Mac it pauses the other servers to free RAM) · `status [--json]` · `stop` · `restart` · `logs -f` · `logs --build` (the full error of the last build) · `activity` / `errors` (what the app did and why — each start, stop and restart with its cause — and every failure, the last 1000 of each). **One supervised server per project**, several concurrently; the CLI **auto-starts the app** if the hub isn't running (`--no-launch` turns that off for polling clients). Install it in one click from **Settings → Claude Code → Install CLI** (it's bundled in the app). → [CLI reference](#command-line-interface)
 
 ### 🤖 Claude integration
 - **Routes other Claude Code sessions through the app** — a global `PreToolUse` hook hard-blocks raw dev servers (`npm run dev` / `nuxt dev` / …), framework **builds**, and production **previews** (`npm run preview` / `next start` / …), redirecting each to the matching `owl-monitor` command so every terminal's servers land in one supervised place. When it blocks a build, the message also tells the agent to read the full error with `owl-monitor logs --build` — so a failing build is diagnosable, not a truncated tail. → [`integrations/claude/`](integrations/claude/)
@@ -150,7 +150,7 @@ Grab the latest build from [GitHub Releases](https://github.com/damiandania/Owl-
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Owl Monitor.app"
    ```
-3. Install the CLI — **easiest:** open **Owl Monitor → Settings → General → Claude Code → Install CLI**. The `owl-monitor` binary ships inside the app; the button symlinks it into `~/.local/bin` so the CLI always matches the app. (Manual alternative, from **`owl-monitor-<version>.zip`**:)
+3. Install the CLI — **easiest:** open **Owl Monitor → Settings → AI Tools → Owl Monitor → Install**. The `owl-monitor` binary ships inside the app; the button symlinks it into `~/.local/bin` so the CLI always matches the app. (Manual alternative, from **`owl-monitor-<version>.zip`**:)
    ```bash
    unzip owl-monitor-<version>.zip && mkdir -p ~/.local/bin && cp owl-monitor ~/.local/bin/ && chmod +x ~/.local/bin/owl-monitor
    ```
@@ -201,6 +201,8 @@ While the app is running it hosts a local hub (Unix socket). Any terminal — or
 | `owl-monitor remove [path]` | Stop and **forget** the project. Aliases: `rm`, `forget`. |
 | `owl-monitor logs [path] [-f]` | Print, or follow with `-f`, that project's own dev-server log. |
 | `owl-monitor logs [path] --build` | Print the **whole** last build's output — the full error, not the tail. |
+| `owl-monitor activity [path] [-n N] [--json] [-f]` | What Owl Monitor did and **why**: every start / stop / restart with its cause (a build that paused it, idle, hung, a crash, which CLI caller), builds, memory decisions, orphans closed, errors. Last 1000 kept; works with the app closed. Alias: `events`. |
+| `owl-monitor errors [path] [-n N] [--json] [-f]` | Only the errors (their own last 1000). |
 | `owl-monitor version` · `docs` | Version (`-v`) · help (`-h`, `--help`). |
 
 Paths default to the current directory and resolve to absolute. Invalid input fails loudly: a non-project folder is rejected; unknown flags and a malformed `--gb` exit non-zero with a clear message. Full details — readiness semantics, heap sizing, failure diagnostics — in **[OwlMonitor/USAGE.md](OwlMonitor/USAGE.md)**.

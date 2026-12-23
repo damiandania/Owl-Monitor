@@ -45,6 +45,18 @@ struct QuotaHUDView: View {
     var compact = false
 
     var body: some View {
+        // `.plain` takes the first click in this non-activating panel, and VoiceOver gets a button.
+        Button(action: onToggle) { readout }
+            .buttonStyle(.plain)
+            .accessibilityHint("Switches between the Claude and GPT quota")
+            .onChange(of: claudeQuota.fiveHour == nil) { _, _ in onContentChange() }
+            .onChange(of: claudeQuota.sevenDay == nil) { _, _ in onContentChange() }
+            .onChange(of: claudeQuota.status) { _, _ in onContentChange() }
+            .onChange(of: gptQuota.hasData) { _, _ in onContentChange() }
+            .onChange(of: gptQuota.status) { _, _ in onContentChange() }
+    }
+
+    private var readout: some View {
         HStack(spacing: 7) {
             switch source {
             case .claude:
@@ -56,7 +68,7 @@ struct QuotaHUDView: View {
                     if let seven = claudeQuota.sevenDay { claudeMetric(seven, numberColor) }
                 } else {
                     statusBadge(claudeQuota.status, cli: "Claude",
-                                reauth: "run `claude` in a terminal and sign in")
+                                reauth: "claude")
                 }
             case .gpt:
                 Image(nsImage: ChatGPTBrand.menuBarGlyph)
@@ -66,7 +78,7 @@ struct QuotaHUDView: View {
                     if let window = gptQuota.primary ?? gptQuota.secondary { gptMetric(window) }
                     if !gptQuota.hasData { Text("—").foregroundStyle(labelColor.opacity(0.6)) }
                 } else {
-                    statusBadge(gptQuota.status, cli: "Codex", reauth: "run `codex login` in a terminal")
+                    statusBadge(gptQuota.status, cli: "Codex", reauth: "codex login")
                 }
             }
         }
@@ -75,19 +87,13 @@ struct QuotaHUDView: View {
         .padding(.horizontal, compact ? 0 : 10)
         .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? nil : barHeight)
         .contentShape(Rectangle())
-        .onTapGesture { onToggle() }
-        .onChange(of: claudeQuota.fiveHour == nil) { _, _ in onContentChange() }
-        .onChange(of: claudeQuota.sevenDay == nil) { _, _ in onContentChange() }
-        .onChange(of: claudeQuota.status) { _, _ in onContentChange() }
-        .onChange(of: gptQuota.hasData) { _, _ in onContentChange() }
-        .onChange(of: gptQuota.status) { _, _ in onContentChange() }
     }
 
     /// Shown INSTEAD OF the percentages when a probe can't get a real reading — a frozen old value
     /// would otherwise look like a fresh, reassuring "usage is low" signal. Each failure mode gets
     /// its own glyph + tooltip so the badge tells the user what to DO: `?` = the CLI isn't installed;
     /// a person-with-warning = the login/session expired (re-auth); a triangle = ran but returned
-    /// nothing (transient — retrying). `cli` names the tool; `reauth` is the sign-in hint.
+    /// nothing (transient — retrying). `cli` names the tool; `reauth` is the command that signs in.
     @ViewBuilder private func statusBadge(_ status: QuotaStatus, cli: String, reauth: String) -> some View {
         switch status {
         case .ok:
@@ -95,15 +101,15 @@ struct QuotaHUDView: View {
         case .notInstalled:
             Image(systemName: "questionmark.circle")
                 .foregroundStyle(labelColor.opacity(0.6))
-                .help("\(cli) CLI not found — install the Codex desktop app to show usage")
+                .help("The \(cli) command-line tool isn't installed")
         case .signedOut:
             Image(systemName: "person.crop.circle.badge.exclamationmark")
                 .foregroundStyle(.yellow)
-                .help("\(cli) usage unavailable — the session expired. \(reauth.prefix(1).uppercased() + reauth.dropFirst()) to restore it.")
+                .help("The \(cli) session expired. To sign in again, run `\(reauth)` in a terminal.")
         case .unavailable:
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.yellow)
-                .help("Couldn't read \(cli) usage — no data returned (e.g. several Claude Code sessions competing). Retrying.")
+                .help("\(cli) returned no usage data. Trying again.")
         }
     }
 
@@ -111,16 +117,16 @@ struct QuotaHUDView: View {
         Text("\(remainingPercent(usedPercent))%")
         .foregroundStyle(color)
         .help(claudeQuota.isStale
-              ? "Claude quota — no recent update; run a Claude session to refresh"
-              : "Claude quota remaining · first value = 5-hour window · second value = 7-day window")
+              ? "Claude quota left, not updated lately. Run a Claude session to refresh it."
+              : "Claude quota left: 5-hour window, then 7-day window")
     }
 
     private func gptMetric(_ window: CodexQuotaMonitor.Window) -> some View {
         Text("\(remainingPercent(window.usedPercent))%")
         .foregroundStyle(gptQuota.isStale ? labelColor.opacity(0.5) : labelColor)
         .help(gptQuota.isStale
-              ? "GPT quota — no recent update; make sure Codex is installed and signed in"
-              : "GPT quota remaining")
+              ? "GPT quota left, not updated lately. Check that Codex is signed in."
+              : "GPT quota left")
     }
 
     private func remainingPercent(_ usedPercent: Int) -> Int {
@@ -185,6 +191,7 @@ struct NotchStatusStrip: View {
         let hiddenCount = allItems.count - visibleItems.count
 
         HStack(spacing: 4) {
+            if appState.sleepGuard.isActive { awakeIcon }
             if appState.systemUnderPressure { pressureIcon }
             ForEach(visibleItems) { item in
                 NotchProjectStatusIcon(item: item)
@@ -195,7 +202,7 @@ struct NotchStatusStrip: View {
                     .foregroundStyle(.white.opacity(0.72))
                     .frame(minWidth: 16)
                     .frame(height: 16)
-                    .help("\(hiddenCount) more monitored project\(hiddenCount == 1 ? "" : "s")")
+                    .help("\(hiddenCount) more projects")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -204,6 +211,17 @@ struct NotchStatusStrip: View {
         .onHover { onZoneHover($0) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Project status")
+    }
+
+    /// Keep Awake is on: always in sight here, since the Mac behaves differently while it is.
+    private var awakeIcon: some View {
+        let status = KeepAwakeMenu.statusLine(until: appState.sleepGuard.activeUntil)
+        return Image(systemName: "cup.and.saucer.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.orange)
+            .frame(width: 18, height: 16)
+            .help(status)
+            .accessibilityLabel(status)
     }
 
     private var pressureIcon: some View {
@@ -219,6 +237,7 @@ struct NotchStatusStrip: View {
         let projectCount = min(items(for: appState).count, maximumVisibleProjects)
         let overflow = items(for: appState).count > maximumVisibleProjects ? 1 : 0
         let count = projectCount + overflow + (appState.systemUnderPressure ? 1 : 0)
+            + (appState.sleepGuard.isActive ? 1 : 0)
         // The left stage always begins as wide as the quota stage, then expands only when the
         // project icons no longer fit comfortably at their compact size.
         return max(minimumWidth, CGFloat(count) * iconSlotWidth + CGFloat(max(0, count - 1)) * 4 + 18)

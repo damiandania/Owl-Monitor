@@ -29,7 +29,7 @@ struct RunTimerBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Label {
-                    Text(port.map { ":\($0)" } ?? "—").monospacedDigit()
+                    Text(verbatim: port.map { ":\($0)" } ?? "—").monospacedDigit()   // verbatim: no "3,000"
                 } icon: {
                     Image(systemName: "network")
                 }

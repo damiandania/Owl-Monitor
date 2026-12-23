@@ -99,14 +99,8 @@ struct MetricChart: View {
         switch yAxis {
         case .percent:      return "\(Int(v))%"
         case .unbounded:    return "\(Int(v))"
-        case .bytes:        return Self.bytesLabel(v)
+        case .bytes:        return ValueText.memory(v)
         }
-    }
-
-    static func bytesLabel(_ bytes: Double) -> String {
-        let gb = 1_073_741_824.0, mb = 1_048_576.0
-        if bytes >= gb { return String(format: "%.1f GB", bytes / gb) }
-        return "\(Int(bytes / mb)) MB"
     }
 
     // MARK: - Hover readout
@@ -132,7 +126,7 @@ struct MetricChart: View {
         switch yAxis {
         case .percent:   return "\(Int(y))%"
         case .unbounded: return "\(Int(y))%"
-        case .bytes:     return Self.bytesLabel(y)
+        case .bytes:     return ValueText.memory(y)
         }
     }
 }

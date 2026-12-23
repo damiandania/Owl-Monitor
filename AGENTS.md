@@ -1,5 +1,8 @@
 # Owl Monitor workflow
 
+Every new or changed view follows [`docs/DESIGN.md`](docs/DESIGN.md), the app's design guide from Apple's
+Human Interface Guidelines. Run its review checklist (§6) before reporting a UI change as done.
+
 After every code or resource change to this project:
 
 1. Compile the Debug build to validate the change.

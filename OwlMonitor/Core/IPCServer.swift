@@ -19,7 +19,7 @@ final class IPCServer {
             // races two hubs against each other). This instance simply runs without a hub; in normal
             // use macOS keeps a single instance, so this only guards against a launch race.
             if fd == -2 {
-                AppLog.shared.event("IPCServer: a Owl Monitor hub is already listening — not taking over the socket")
+                AppLog.shared.warning("Another Owl Monitor already owns the CLI socket — this one runs without it")
             }
             return
         }
@@ -64,6 +64,8 @@ final class IPCServer {
             IPCIO.write(client, IPCMessage(type: "error", message: "app unavailable"))
             return
         }
+        // Why, for every start or stop this request causes: the command and who ran it.
+        let via = "owl-monitor \(req.cmd == "run" ? "up" : req.cmd)" + (req.caller.map { " — \($0)" } ?? "")
         switch req.cmd {
         case "status":
             // Report EVERY persisted project (not just live sessions), so `status` matches
@@ -98,7 +100,7 @@ final class IPCServer {
             // Resolve the login-shell PATH off the main thread (the CLI is waiting on us anyway), so
             // the launch itself doesn't freeze the UI on it — see ShellEnvironment.
             await ShellEnvironment.refresh()
-            app.launch(toLaunch)
+            app.launch(toLaunch, cause: via)
             // Report the heap the server actually got, and why it's smaller when it is: capped to
             // physical RAM (an explicit `--gb 99` on an 8 GB machine), or trimmed by the shared-memory
             // budget because other servers are running — never a silent shrink.
@@ -139,7 +141,7 @@ final class IPCServer {
                 IPCIO.write(client, IPCMessage(type: "error", message: "project vanished before launch")); return
             }
             await ShellEnvironment.refresh()   // off the main thread — see the `up` case
-            app.startPreview(toLaunch)
+            app.startPreview(toLaunch, cause: via)
             let learned = app.effectiveBuildMemoryGB(for: toLaunch)
             let gb = app.previews[toLaunch.id]?.lastMemoryGB ?? learned
             let shared = gb < learned ? " — shared: trimmed from \(learned) GB so the servers running fit \(app.systemRAMGB) GB RAM" : ""
@@ -152,7 +154,7 @@ final class IPCServer {
             // runBuild), then stream the tail of its output followed by an ok/error verdict. The
             // CLI prints every message and exits non-zero on the trailing "error" — so a caller
             // (or an agent) gets the real result instead of a fire-and-forget "building …".
-            let build = await app.runBuildAndWait(project)
+            let build = await app.runBuildAndWait(project, cause: via)
             let code = build.result ?? -1
             // On failure show a deeper tail (errors are what the caller came for); on success a short
             // one. Either way the WHOLE build log is on disk, so point there for anything the tail
@@ -179,17 +181,17 @@ final class IPCServer {
                     return
                 }
                 for project in targets {
-                    let r = await app.forceClose(project)
+                    let r = await app.forceClose(project, cause: via + " --force")
                     let what = r.closed.isEmpty ? "nothing was running" : "stopped \(r.closed.joined(separator: ", "))"
                     let orphans = r.orphans > 0 ? "; reaped \(r.orphans) orphaned process tree\(r.orphans == 1 ? "" : "s")" : ""
                     IPCIO.write(client, IPCMessage(type: "ok", message: "closed \(project.name): \(what)\(orphans)"))
                 }
             } else if req.all == true {
-                app.stopAllSessions()
+                app.stopAllSessions(cause: via + " --all")
                 IPCIO.write(client, IPCMessage(type: "ok", message: "stopped all servers"))
             } else if let path = req.path, let project = app.projects.first(where: { $0.path == path }) {
-                app.stop(project)
-                app.stopPreview(project)   // preview and dev are mutually exclusive — stop whichever runs
+                app.stop(project, cause: via)
+                app.stopPreview(project, cause: via)   // preview and dev are mutually exclusive — stop whichever runs
                 IPCIO.write(client, IPCMessage(type: "ok", message: "stopped \(project.name)"))
             } else {
                 IPCIO.write(client, IPCMessage(type: "error",
@@ -205,10 +207,10 @@ final class IPCServer {
             app.selectedProjectID = project.id
             await ShellEnvironment.refresh()   // off the main thread — see the `up` case
             if let session = app.sessions[project.id], session.state.isActive {
-                session.recycle()
+                session.recycle(cause: via)
                 IPCIO.write(client, IPCMessage(type: "ok", message: "restarting \(project.name)"))
             } else {
-                app.launch(project)
+                app.launch(project, cause: via)
                 IPCIO.write(client, IPCMessage(type: "ok", message: "relaunching \(project.name)"))
             }
 
@@ -217,7 +219,7 @@ final class IPCServer {
                 IPCIO.write(client, IPCMessage(type: "error", message: "no project tracked for this path")); return
             }
             let name = project.name
-            app.removeProject(project.id)   // stops its server/build, then forgets it
+            app.removeProject(project.id, cause: via)   // stops its server/build, then forgets it
             IPCIO.write(client, IPCMessage(type: "ok", message: "removed \(name)"))
 
         case "volume":
@@ -330,6 +332,7 @@ final class IPCServer {
         info.pid = (active?.pid).flatMap { $0 > 0 ? Int($0) : nil }
         info.exitCode = (active?.lastExitCode).map { Int($0) }
         info.lastError = active?.lastError
+        info.lastChange = active?.lastChange
         if let active, let elapsed = active.launchElapsed {
             info.launchElapsed = elapsed
             let isPreview = active === preview

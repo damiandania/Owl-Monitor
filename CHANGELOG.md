@@ -5,10 +5,68 @@ versions use [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Owl Monitor keeps its own activity log, and an error log.** What the app did and why is saved in
+  `activity.jsonl`, errors also in `errors.jsonl`, the newest 1000 records each. Every start, stop and
+  restart of a dev server, preview, worker or build records its cause: a build that paused it for RAM,
+  idle auto-stop, hung and restarted, a crash auto-restart, a notification, the Server menu, or the CLI
+  command and who ran it ("owl-monitor up — Claude Code in ~/Dev/Portfolio"). Failed builds, crashes it
+  gave up on, spawn failures and unreadable files are errors. Before, this log lived in memory only and
+  was lost on quit.
+- **`owl-monitor activity [path]` and `owl-monitor errors [path]`** print those logs (`-n`, `--json`,
+  `-f`), straight from the files, so they work with the app closed. `status --json` adds `lastChange`:
+  when and why each server last started or stopped. The CLI sends who runs each command.
+- **Times in the server logs.** Start, stop, exit, crash and health lines carry the time, and each run's
+  header its date and cause, so they can be matched against the activity log.
+- **History pages, and at most 1000 events.** The History window shows ten events per page, newest
+  first. Its file keeps the newest 1000 events and drops the oldest, like the activity log. Before, it
+  rolled over at 2 MB into a second file and held about 11,000. The old second file is folded in once
+  and removed.
+
+- **Undo for Remove Project** (⌘Z): it comes back in its place, with its settings, and its server is
+  started again if it was running.
+- **View ▸ Show/Hide Processes and Charts**, and both states are remembered.
+- **Settings ▸ General ▸ Menu bar**: switches for the bar beside the notch and for the menu-bar item.
+- **Keep Awake shows beside the notch and in the menu-bar item** while it's on, and the activity log
+  records when it goes on and off.
+- **Spanish and French** for about 200 texts that were English only, with correct plurals.
+
+### Fixed
+- **Stopping one server could stop them all.** Doctor's Stop Dev Server, and a pressure suggestion that had
+  gone stale, stopped every dev server. They now stop only the one named.
+- **Stop on a preview** in the process list did nothing.
+- **Removing a project left its preview running.**
+- **Choosing a new Keep Awake duration** released the hold on sleep for an instant.
+- **A build no longer restarts the other projects' servers on a roomy Mac.** On 16 GB or more, it pauses them
+  only at critical kernel memory pressure. The free-RAM estimate (below the build's heap + 2 GB) and the
+  kernel's warning level held on every build of a 24 GB Mac with four servers, so each build stopped and
+  restarted all of them. A heap share that changes applies at each server's next start, as before.
+- **Test runs are no longer taken for dev servers.** `…/.bin/vitest` matched the `/.bin/vite` pattern, so a
+  `vitest run` was reported as an unsupervised dev server and auto-closed as an orphan. Patterns now have to
+  end where the binary's name ends.
+
 ### Changed
+- **Every window reviewed against the design guide.** Ending a process Owl Monitor didn't start asks first.
+  The sidebar shows starting, failing and failed servers by shape as well as colour. Claude's shells are no
+  longer red. Doctor marks severity with a symbol, and it and History can be resized. Environment
+  variables are a table with + and −. History groups by Today and Yesterday, and its rows have a
+  context menu. Numbers follow the Mac's region. Open in Browser is ⇧⌘O, since ⌘O means Open elsewhere.
+- **Design guide.** `docs/DESIGN.md` sets the rules every view follows, from Apple's Human Interface
+  Guidelines, with a checklist to run before merging a UI change.
+- **Settings ▸ AI Tools.** A new **Owl Monitor** tab gathers what agents need: the `owl-monitor` CLI
+  (installed, a stale copy, or missing), the Claude Code hook, the commands agents run with **Copy
+  Instructions** for a project's AGENTS.md, and the activity / error log counts. These were in
+  General. The Skills, Plugins, MCP and CLIs lists use selection, a context menu, double-click and the
+  Delete key instead of three small buttons per row. Plugins, MCP servers and CLIs are grouped by
+  source, skills show which agents see them, and deleting a skill moves it to the Trash, with no
+  confirmation since it can be put back. The scope
+  picker shows the scope's name, and nothing is added to the window toolbar, so the sidebar no longer
+  jumps down on this pane.
+- **`tools/install-local.sh` links the CLI** to the copy inside the installed app, as Settings does,
+  instead of copying the binary, so it always matches the app.
 - **Native macOS components, following Apple's 2026 Human Interface Guidelines.** The main window's
   title is the selected project and its subtitle the project's state. The toolbar has three groups and
-  Keep Awake is a native menu that turns orange while on. The dashboard cards are flat content
+  Keep Awake is a round cup that turns orange, inside a ring that drains with the time left. The dashboard cards are flat content
   surfaces without glass or shadows. Meters are gauges, and the process list is a table you can sort and
   resize, with Stop/Kill in its right-click menu. The sidebar's folders are collapsible sections, and
   double-click or Return starts or stops a project. Settings opens from the App menu (⌘,) and reopens on

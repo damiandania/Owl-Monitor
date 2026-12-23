@@ -147,9 +147,25 @@ enum ResourceAdvisor {
 
     static func looksLikeDevServer(argv: String) -> Bool {
         let a = argv.lowercased()
-        guard orphanDevPatterns.contains(where: { a.contains($0) }) else { return false }
+        guard orphanDevPatterns.contains(where: { containsWhole($0, in: a) }) else { return false }
         let tokens = a.split(separator: " ")
         return !tokens.contains { nonServerSubcommands.contains(String($0)) }
+    }
+
+    /// `pattern` occurs in `argv` without running on into a longer name: `/.bin/vite` matches
+    /// `…/.bin/vite dev` and `vite/bin/vite.js`, but not `…/.bin/vitest run` (a test run, which used to
+    /// be reported as an unsupervised server and auto-closed) nor `/.bin/next-sitemap`. A pattern that
+    /// ends in `/` or a space already ends on a boundary.
+    private static func containsWhole(_ pattern: String, in argv: String) -> Bool {
+        let endsInName = pattern.last.map { $0.isLetter || $0.isNumber } ?? false
+        var from = argv.startIndex
+        while let r = argv.range(of: pattern, range: from..<argv.endIndex) {
+            guard endsInName, r.upperBound < argv.endIndex else { return true }
+            let next = argv[r.upperBound]
+            if !(next.isLetter || next.isNumber || next == "-" || next == "_") { return true }
+            from = argv.index(after: r.lowerBound)
+        }
+        return false
     }
 
     /// Fast (Haiku) evaluation during a stall: which processes are safe to kill right now.

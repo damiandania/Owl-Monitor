@@ -14,7 +14,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound, .list])
     }
 
-    /// Handle a tapped action (Restart / Open / Open logs / Stop Other Servers) or the body itself.
+    /// Handle a tapped action (Restart / Open Logs / Stop Other Servers) or the body itself.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -32,7 +32,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                 self.app?.stopOtherServersFromNotification(projectID: pid)
             case "OPEN_LOGS":
                 self.app?.focusFromNotification(projectID: pid, showLogs: true)
-            case "OPEN", UNNotificationDefaultActionIdentifier:
+            case "SERVER_LOGS", UNNotificationDefaultActionIdentifier:
                 self.app?.focusFromNotification(projectID: pid, showLogs: false)
             default:
                 break

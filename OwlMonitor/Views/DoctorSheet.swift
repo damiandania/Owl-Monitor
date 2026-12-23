@@ -16,10 +16,10 @@ struct DoctorSheet: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .heavy: return "Heavy Processes"
-            case .project: return "Project"
-            case .liveScan: return "Live Scan"
-            case .memory: return "Memory & RAM"
+            case .heavy: return String(localized: "Heavy Processes")
+            case .project: return String(localized: "Project")
+            case .liveScan: return String(localized: "Live Scan")
+            case .memory: return String(localized: "Memory")
             }
         }
         var icon: String {
@@ -68,7 +68,7 @@ struct DoctorSheet: View {
         switch section {
         case .heavy:
             AdviceList(advice: app.advice, busy: app.isAdvising, section: .heavy,
-                       idle: "Analyze the machine's heaviest processes and what's safe to close.",
+                       idle: String(localized: "Claude reviews the heaviest processes on this Mac and says what's safe to close."),
                        freeAllTitle: nil, analyze: { start(.heavy) })
         case .project:
             ProjectDiagnosisDetail(projectID: $projectID, analyze: { start(.project) })
@@ -76,8 +76,8 @@ struct DoctorSheet: View {
             LiveScanDetail()
         case .memory:
             AdviceList(advice: app.memoryAdvice, busy: app.isGeneratingMemory, section: .memory,
-                       idle: "Find the biggest memory hogs and what to close to free RAM.",
-                       freeAllTitle: "Free memory", analyze: { start(.memory) })
+                       idle: String(localized: "Claude finds what uses the most memory and what to close to free it."),
+                       freeAllTitle: String(localized: "Free Memory…"), analyze: { start(.memory) })
         }
     }
 
@@ -183,7 +183,7 @@ private struct AdviceList: View {
     var body: some View {
         Group {
             if busy {
-                Loading("Asking Claude…")
+                Loading(String(localized: "Asking Claude…"))
             } else if let advice {
                 VStack(spacing: 0) {
                     List {
@@ -200,7 +200,7 @@ private struct AdviceList: View {
                         }
                         Section {
                             if closeable.isEmpty {
-                                Text("Nothing recommended to close — looks healthy.").foregroundStyle(.secondary)
+                                Text("Nothing to close. The Mac looks healthy.").foregroundStyle(.secondary)
                             } else {
                                 ForEach(closeable, id: \.id) { row($0) }
                             }
@@ -214,22 +214,22 @@ private struct AdviceList: View {
             }
         }
         .confirmationDialog(
-            pendingClose.map { "Close \($0.name)?" } ?? "",
+            pendingClose.map { Text("Close “\($0.name)”?") } ?? Text(verbatim: ""),
             isPresented: Binding(get: { pendingClose != nil }, set: { if !$0 { pendingClose = nil } }),
             titleVisibility: .visible
         ) {
             if let rec = pendingClose {
-                Button("Close \(rec.name) (pid \(rec.id))", role: .destructive) { app.apply(rec) }
+                Button("Close Process", role: .destructive) { app.apply(rec) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             if let rec = pendingClose { Text(rec.reason) }
         }
         .confirmationDialog(
-            "Close \(closeable.count) process\(closeable.count == 1 ? "" : "es") to free memory?",
+            "Close \(closeable.count) processes to free memory?",
             isPresented: $confirmAll, titleVisibility: .visible
         ) {
-            Button("Close \(closeable.count) and free memory", role: .destructive) { app.applyAll(closeable) }
+            Button("Free Memory", role: .destructive) { app.applyAll(closeable) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(closeable.map(\.name).joined(separator: ", "))
@@ -238,17 +238,22 @@ private struct AdviceList: View {
 
     private func row(_ rec: ResourceAdvisor.Recommendation) -> some View {
         HStack(spacing: 12) {
-            StatusDot(color: rec.severity.tint)
+            Image(systemName: rec.severity.symbol)
+                .imageScale(rec.severity == .low ? .small : .medium)
+                .foregroundStyle(rec.severity.tint)
+                .frame(width: 18)
+                .help(rec.severity.label)
+                .accessibilityLabel(rec.severity.label)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(rec.name).fontWeight(.medium).lineLimit(1)
                     if rec.managed {
-                        Text("managed").font(.caption2)
+                        Text("supervised").font(.caption2).foregroundStyle(.secondary)
                             .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.blue.opacity(0.15), in: Capsule())
+                            .background(.fill.quaternary, in: Capsule())
                     }
                 }
-                Text(rec.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(rec.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(rec.reason)
             }
             Spacer(minLength: 8)
             Menu { actions(rec) } label: {
@@ -270,7 +275,7 @@ private struct AdviceList: View {
     /// ellipsis menu and its context menu.
     @ViewBuilder private func actions(_ rec: ResourceAdvisor.Recommendation) -> some View {
         if rec.action == .stopDevServer {
-            Button { app.apply(rec) } label: { Label("Stop dev server", systemImage: "stop.fill") }
+            Button { app.apply(rec) } label: { Label("Stop Dev Server", systemImage: "stop.fill") }
         } else {
             Button(role: .destructive) { pendingClose = rec } label: {
                 Label("Close \(rec.name)…", systemImage: "xmark.circle")
@@ -323,16 +328,16 @@ private struct ProjectDiagnosisDetail: View {
     @ViewBuilder private var content: some View {
         let section = DoctorSheet.Section.project
         if app.isDiagnosingProject {
-            Loading("Asking Claude…")
+            Loading(String(localized: "Asking Claude…"))
         } else if let report = app.projectDiagnosis {
             ReportPane(report: report)
         } else if let project {
             Idle(section.title, systemImage: section.icon,
-                 "Diagnose why \(project.name)'s server or build failed — reads its logs and config (read-only).",
+                 String(localized: "Claude reads the logs and configuration of \(project.name) and explains why its server or build failed. It changes nothing."),
                  analyze: analyze)
         } else {
             Idle(section.title, systemImage: section.icon,
-                 "Add a project first, then pick it in the toolbar to diagnose why its server or build failed.")
+                 String(localized: "Add a project first. Claude then explains why its server or build failed."))
         }
     }
 }
@@ -368,7 +373,7 @@ private struct LiveScanDetail: View {
     @ViewBuilder private var content: some View {
         switch app.liveScan.phase {
         case .observing: observing
-        case .analyzing: Loading("Analyzing with Claude…")
+        case .analyzing: Loading(String(localized: "Asking Claude…"))
         case .idle:
             if let report = app.liveScanReport { result(report) } else { idle }
         }
@@ -376,12 +381,17 @@ private struct LiveScanDetail: View {
 
     private var observing: some View {
         ContentUnavailableView {
-            Label("Observing Owl Monitor & the machine…", systemImage: "waveform.path.ecg")
+            Label("Observing This Mac", systemImage: "waveform.path.ecg")
                 .symbolEffect(.pulse)
         } description: {
-            Text("\(app.liveScan.elapsed)s / \(app.liveScan.duration)s — watching processes, activity and internal errors")
+            Text("Watching processes, activity and Owl Monitor's own errors.")
         } actions: {
-            ProgressView(value: app.liveScan.progress).frame(width: 320)
+            ProgressView(value: app.liveScan.progress) { EmptyView() } currentValueLabel: {
+                Text(verbatim: "\(RunTimerBar.clock(TimeInterval(app.liveScan.elapsed))) / \(RunTimerBar.clock(TimeInterval(app.liveScan.duration)))")
+                    .monospacedDigit()
+            }
+            .frame(width: 320)
+            Button("Stop") { app.stopLiveScan() }
         }
     }
 
@@ -390,15 +400,13 @@ private struct LiveScanDetail: View {
         ContentUnavailableView {
             Label("Live Scan", systemImage: "waveform.path.ecg")
         } description: {
-            Text("Watch Owl Monitor live for a couple of minutes, then get a copyable report: what "
-                 + "every process is and who it belongs to, the activity, any errors or bugs, and "
-                 + "improvement points. Read-only.")
+            Text("Watches this Mac for a few minutes, then Claude reports what every process is, who it belongs to, and any errors. It changes nothing.")
         } actions: {
             VStack(spacing: 12) {
                 Picker("Observe for", selection: durationBinding) {
-                    Text("1 min").tag(60)
-                    Text("2 min").tag(120)
-                    Text("5 min").tag(300)
+                    Text("1 Minute").tag(60)
+                    Text("2 Minutes").tag(120)
+                    Text("5 Minutes").tag(300)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button { app.startLiveScan() } label: {
@@ -442,7 +450,7 @@ private struct ReportPane: View {
                     NSPasteboard.general.setString(report.text, forType: .string)
                     copied = true
                 } label: {
-                    Label(copied ? "Copied" : "Copy report",
+                    Label(copied ? "Copied" : "Copy Report",
                           systemImage: copied ? "checkmark" : "doc.on.doc")
                         .contentTransition(.symbolEffect(.replace))
                 }
@@ -502,11 +510,12 @@ private struct CostFooter: View {
         if isError || cost != nil {
             HStack {
                 if isError {
-                    Label("claude reported an error", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    Label { Text("Claude reported an error") } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
                 }
                 Spacer()
-                if let cost { Text(String(format: "claude · $%.4f", cost)).foregroundStyle(.secondary) }
+                if let cost { Text("Cost: \(cost.formatted(.currency(code: "USD").precision(.fractionLength(2...4))))").foregroundStyle(.secondary) }
             }
             .font(.caption).padding(.horizontal).padding(.bottom, 8)
         }

@@ -24,6 +24,8 @@ struct RootSplitView: View {
                     ToolbarItem {
                         KeepAwakeMenu()
                     }
+                    // The cup draws its own round glass; the toolbar's would be an oval around it.
+                    .sharedBackgroundVisibility(.hidden)
                     ToolbarSpacer(.fixed)
                     // Build/worker/dev controls live in the dashboard card (see RunControlButton).
                     ToolbarItem {
@@ -34,11 +36,11 @@ struct RootSplitView: View {
                         Button { openWindow(id: "doctor") } label: {
                             Label("Doctor", systemImage: "stethoscope")
                         }
-                        .help("Doctor Claude")
+                        .help("Have Claude look at processes, memory or a failed project")
                         Button { openWindow(id: "history") } label: {
                             Label("History", systemImage: "clock.arrow.circlepath")
                         }
-                        .help("Event history (crashes, recycles, builds, pressure)")
+                        .help("Crashes, restarts, builds and memory pressure")
                     }
                 }
         }
@@ -131,11 +133,12 @@ struct RootSplitView: View {
     }
 }
 
-/// Toolbar control for `AppState.sleepGuard`: a native pull-down whose items ask how long to keep the
-/// Mac from sleeping or dimming its display, so a long build/dev session isn't interrupted.
-/// Session-only — always starts off on launch, exactly like `caffeinate`. While it's on, the item is
-/// the toolbar's one prominent (orange) control: a status you should notice, and the cup fills.
-private struct KeepAwakeMenu: View {
+/// Toolbar control for `AppState.sleepGuard`: a round cup whose menu asks how long to keep the Mac from
+/// sleeping or dimming its display, so a long build/dev session isn't interrupted. Session-only — always
+/// starts off on launch, exactly like `caffeinate`. While it's on, the cup fills in orange and an orange
+/// ring around it drains with the time left (a full ring with no deadline). Damián's choice over the
+/// native pull-down with its arrow: the ring says at a glance that it's on and for how long.
+struct KeepAwakeMenu: View {
     @Environment(AppState.self) private var app
 
     private static let durations: [(label: LocalizedStringKey, seconds: TimeInterval?)] = [
@@ -146,10 +149,12 @@ private struct KeepAwakeMenu: View {
         ("Indefinitely", nil),
     ]
 
+    private static let diameter: CGFloat = 34   // the height of the sibling toolbar buttons
+
     var body: some View {
         let guardian = app.sleepGuard
         let active = guardian.isActive
-        let menu = Menu {
+        Menu {
             if active {
                 Section(Self.statusLine(until: guardian.activeUntil)) {
                     Button("Turn Off") { guardian.disable() }
@@ -162,18 +167,47 @@ private struct KeepAwakeMenu: View {
                 }
             }
         } label: {
-            Label("Keep Awake", systemImage: active ? "cup.and.saucer.fill" : "cup.and.saucer")
-                .contentTransition(.symbolEffect(.replace))
+            ZStack {
+                if active { ring(activeUntil: guardian.activeUntil, totalDuration: guardian.totalDuration) }
+                Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(active ? Color.orange : Color.primary)
+            }
+            .frame(width: Self.diameter, height: Self.diameter)
+            .contentShape(.circle)
+            .glassEffect(.regular.interactive(), in: .circle)
         }
-        .help(active ? Self.statusLine(until: guardian.activeUntil) + " — the Mac won't sleep or dim its display"
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)   // the glass circle is the background; the toolbar's own is hidden
+        .accessibilityLabel("Keep Awake")
+        .accessibilityValue(active ? Self.shortStatus(until: guardian.activeUntil) : String(localized: "Off"))
+        .help(active ? Self.statusLine(until: guardian.activeUntil)
                      : String(localized: "Keep the Mac from sleeping or dimming its display"))
+    }
 
-        // Two branches rather than a conditional style: `.glassProminent` has no "off" setting.
-        if active {
-            menu.buttonStyle(.glassProminent).tint(.orange)
-        } else {
-            menu
+    /// The countdown ring: a faint track with the time left over it, draining clockwise from 12 o'clock;
+    /// one full ring with no deadline.
+    private func ring(activeUntil: Date?, totalDuration: TimeInterval?) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let fraction = SleepGuard.remainingFraction(
+                activeUntil: activeUntil, totalDuration: totalDuration, now: context.date)
+            ZStack {
+                Circle().stroke(Color.orange.opacity(0.25), lineWidth: 2)
+                Circle().trim(from: 0, to: fraction ?? 1)
+                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .scaleEffect(x: -1, y: 1)
+            }
+            .padding(1.5)
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// "14:30", or "On" with no deadline.
+    static func shortStatus(until: Date?) -> String {
+        until?.formatted(date: .omitted, time: .shortened) ?? String(localized: "On")
     }
 
     /// "Keep Awake is on until 14:30", or "… is on until turned off". The deadline rather than a

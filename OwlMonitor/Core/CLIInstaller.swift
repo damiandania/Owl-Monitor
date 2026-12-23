@@ -31,6 +31,24 @@ enum CLIInstaller {
         return resolved.standardizedFileURL == embedded.standardizedFileURL
     }
 
+    /// What sits at `~/.local/bin/owl-monitor`, so Settings can say more than installed / not.
+    enum Status: Equatable {
+        /// Our symlink to the CLI inside this app: always the same version as the app.
+        case linked
+        /// A plain file, e.g. copied there by an old install script: it can lag behind the app.
+        case copy
+        /// A symlink to some other `owl-monitor` (another copy of the app, a build folder).
+        case otherLink(String)
+        case missing
+    }
+
+    static var status: Status {
+        if let dest = try? FileManager.default.destinationOfSymbolicLink(atPath: linkURL.path) {
+            return isInstalled ? .linked : .otherLink(dest)
+        }
+        return FileManager.default.fileExists(atPath: linkURL.path) ? .copy : .missing
+    }
+
     /// Whether `~/.local/bin` is on the current PATH, so the UI can warn that the symlink won't be
     /// found until the user adds it. Best-effort (reads the app process's PATH).
     static var isOnPATH: Bool {

@@ -11,6 +11,8 @@ struct ProcessTableView: View {
     @Binding var percentOfMachine: Bool
 
     @State private var selection: Set<ProcessRow.ID> = []
+    /// The unsupervised process waiting for a yes before it's killed.
+    @State private var pendingKill: ProcessRow?
     /// Empty = the sampler's ranking (see above); a header click sorts by that column.
     @State private var sortOrder: [KeyPathComparator<ProcessRow>] = []
 
@@ -20,7 +22,7 @@ struct ProcessTableView: View {
             TableColumn("Process", value: \.name) { row in
                 // Compared on what it draws (see `==`): a tick re-renders only the cells whose
                 // figures changed, not the whole column.
-                ProcessNameCell(row: row, onKill: { app.killProcessRow(row) })
+                ProcessNameCell(row: row, onKill: { end(row) })
                     .equatable()
             }
             TableColumn("CPU", value: \.cpuPerCore) { row in
@@ -41,32 +43,32 @@ struct ProcessTableView: View {
         .tableStyle(.inset)
         // Sits on the Activity card's fill instead of painting its own white sheet.
         .scrollContentBackground(.hidden)
-        .scrollIndicators(.never)
         .contextMenu(forSelectionType: ProcessRow.ID.self) { ids in
             let targets = rows.filter { ids.contains($0.id) && ProcessNameCell.isKillable($0) }
             ForEach(targets) { row in
-                Button(ProcessNameCell.killTitle(row), role: ProcessNameCell.isSupervised(row) ? nil : .destructive) {
-                    app.killProcessRow(row)
+                Button(ProcessNameCell.killTitle(row), role: row.isSupervised ? nil : .destructive) {
+                    end(row)
                 }
             }
         }
+        .killConfirmation($pendingKill)
+    }
+
+    /// Stop our own process at once; ask before killing one Owl Monitor didn't start.
+    private func end(_ row: ProcessRow) {
+        if row.isSupervised { app.killProcessRow(row) } else { pendingKill = row }
     }
 
     private func cpuText(_ perCore: Double) -> String {
-        if percentOfMachine {
-            return String(format: "%.1f%%", perCore / Double(sampler.coreCount))
-        }
-        return String(format: "%.0f%%", perCore)
+        percentOfMachine ? ValueText.percent(perCore / Double(sampler.coreCount), digits: 1)
+                         : ValueText.percent(perCore)
     }
 
     private func memText(_ bytes: Double) -> String {
         if percentOfMachine, sampler.totalMem > 0 {
-            return String(format: "%.1f%%", bytes / sampler.totalMem * 100)
+            return ValueText.percent(bytes / sampler.totalMem * 100, digits: 1)
         }
-        if bytes >= 1_073_741_824 {
-            return String(format: "%.1f GB", bytes / 1_073_741_824)
-        }
-        return "\(Int(bytes / 1_048_576)) MB"
+        return ValueText.memory(bytes)
     }
 
     private func cpuColor(_ perCore: Double) -> Color {
@@ -79,7 +81,7 @@ struct ProcessTableView: View {
 
 /// The Process cell: icon + name, plus the stop/kill ✕ on hover. Supervised servers, workers,
 /// external dev servers and builds get a coloured, semibold name (and their own glyph) so they stand
-/// out; a Claude shell's name is red.
+/// out; a Claude shell is told by its logo (red means stopped or failed, and it is neither).
 private struct ProcessNameCell: View, Equatable {
     let row: ProcessRow
     let onKill: () -> Void
@@ -121,37 +123,35 @@ private struct ProcessNameCell: View, Equatable {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.feedback, value: hovering)
-        .help(rowHelp)
+        .help(fullLabel)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(fullLabel)
         .accessibilityActions {
             if killable { Button(Self.killTitle(row), action: onKill) }
         }
     }
 
-    /// Spoken row label: the process name plus its category (the hover help, first line).
-    private var accessibilityLabel: String {
-        if row.isPreview { return "\(row.name), supervised preview server" }
-        if row.isDevServer { return "\(row.name), supervised dev server" }
-        if row.isWorker { return "\(row.name), supervised worker" }
-        if row.isExternalDev { return "\(row.name), external dev server" }
-        if row.isExternalBuild { return "\(row.name), external build" }
-        if row.isClaude { return "\(row.name), Claude Code shell" }
-        if row.isBuild { return "\(row.name), build" }
-        if row.isExtension { return "\(row.name), editor extension" }
-        return row.name
+    /// What the row is, when it's more than a plain process: spoken by VoiceOver and shown on hover.
+    private var category: String? {
+        if row.isPreview { return String(localized: "supervised preview") }
+        if row.isDevServer { return String(localized: "supervised dev server") }
+        if row.isWorker { return String(localized: "supervised worker") }
+        if row.isExternalDev { return String(localized: "dev server, not supervised") }
+        if row.isExternalBuild { return String(localized: "build, not supervised") }
+        if row.isClaude { return String(localized: "Claude Code shell, not supervised") }
+        if row.isBuild { return String(localized: "build") }
+        if row.isExtension { return String(localized: "editor extension") }
+        return nil
     }
 
-    /// Supervised by Owl Monitor — stopped through its supervisor rather than killed by pid.
-    static func isSupervised(_ row: ProcessRow) -> Bool {
-        row.isDevServer || row.isBuild || row.isWorker
-    }
+    /// The full name (it truncates in the middle) and the category.
+    private var fullLabel: String { category.map { "\(row.name) — \($0)" } ?? row.name }
 
     /// A managed server / build is stopped through its supervisor; an external dev server or any
     /// other real process is killed by pid. Critical system processes and the editor (anything
     /// `ResourceAdvisor` protects) get no action, so a stray hover-click can't take down the session.
     static func isKillable(_ row: ProcessRow) -> Bool {
-        if isSupervised(row) || row.isExternalDev || row.isExternalBuild || row.isClaude { return true }
+        if row.isSupervised || row.isExternalDev || row.isExternalBuild || row.isClaude { return true }
         return row.id > 0 && !ResourceAdvisor.isProtected(row.name)
     }
 
@@ -159,9 +159,9 @@ private struct ProcessNameCell: View, Equatable {
     static func killTitle(_ row: ProcessRow) -> String {
         if row.isDevServer || row.isWorker { return String(localized: "Stop \(row.name)") }
         if row.isBuild { return String(localized: "Stop Build") }
-        if row.isExternalBuild { return String(localized: "Kill Unsupervised Build (pid \(row.id))") }
-        if row.isClaude { return String(localized: "Stop Claude Shell (pid \(row.id))") }
-        return String(localized: "Kill \(row.name) (pid \(row.id))")
+        if row.isExternalBuild { return String(localized: "Kill Unsupervised Build (PID \(String(row.id)))…") }
+        if row.isClaude { return String(localized: "Stop Claude Shell (PID \(String(row.id)))…") }
+        return String(localized: "Kill \(row.name) (PID \(String(row.id)))…")
     }
 
     private var killButton: some View {
@@ -172,31 +172,7 @@ private struct ProcessNameCell: View, Equatable {
                 .foregroundStyle(.red)
         }
         .buttonStyle(.borderless)
-        .help(killHelp)
-    }
-
-    private var killHelp: String {
-        if row.isDevServer { return "Stop \(row.name)" }
-        if row.isWorker { return "Stop \(row.name)" }
-        if row.isBuild { return "Stop the build" }
-        if row.isExternalBuild { return "Kill this unsupervised build (pid \(row.id))" }
-        if row.isClaude { return "Stop this Claude shell (pid \(row.id))" }
-        return "Kill \(row.name) (pid \(row.id))"
-    }
-
-    /// Full process name (it truncates in the middle) plus its category, shown on hover.
-    private var rowHelp: String {
-        let kind: String
-        if row.isPreview { kind = " — supervised preview server" }
-        else if row.isDevServer { kind = " — supervised dev server" }
-        else if row.isWorker { kind = " — supervised worker" }
-        else if row.isExternalDev { kind = " — external dev server (not supervised)" }
-        else if row.isExternalBuild { kind = " — external build (not supervised)" }
-        else if row.isClaude { kind = " — Claude Code shell (not supervised)" }
-        else if row.isBuild { kind = " — build" }
-        else if row.isExtension { kind = " — VS Code extension" }
-        else { kind = "" }
-        return "\(row.name)\(kind)"
+        .help(Self.killTitle(row))
     }
 
     @ViewBuilder private var icon: some View {
@@ -261,7 +237,6 @@ private struct ProcessNameCell: View, Equatable {
         return nil
     }
 
-    // Claude rows are deliberately NOT emphasized — a red name, but not semibold (see nameColor).
     private var emphasized: Bool {
         row.isDevServer || row.isWorker || row.isExternalDev || row.isBuild
     }
@@ -274,8 +249,5 @@ private struct ProcessNameCell: View, Equatable {
         return .primary
     }
 
-    private var nameColor: Color {
-        if row.isClaude { return .red }
-        return emphasized ? accent : .primary
-    }
+    private var nameColor: Color { emphasized ? accent : .primary }
 }

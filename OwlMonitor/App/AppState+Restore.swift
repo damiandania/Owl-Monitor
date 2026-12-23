@@ -33,7 +33,7 @@ extension AppState {
     /// preview is skipped when its project already runs something (started by hand meanwhile):
     /// launching it would stop that. Returns the names of what was started.
     @discardableResult
-    func relaunch(_ servers: [RestorableServer], after delay: Duration) async -> [String] {
+    func relaunch(_ servers: [RestorableServer], after delay: Duration, cause: String) async -> [String] {
         holdPorts(for: servers)
         try? await Task.sleep(for: delay)
         var started: [String] = []
@@ -48,11 +48,11 @@ extension AppState {
                     || builds[project.id]?.isRunning == true
                 guard !busy else { continue }
                 let at = server.port.map { " :\($0)" } ?? ""
-                if server.kind == .dev { launch(project, port: server.port); started.append(project.name + at) }
-                else { startPreview(project, port: server.port); started.append("\(project.name) (preview)" + at) }
+                if server.kind == .dev { launch(project, port: server.port, cause: cause); started.append(project.name + at) }
+                else { startPreview(project, port: server.port, cause: cause); started.append("\(project.name) (preview)" + at) }
             case .worker:
                 guard workers[project.id]?.isRunning != true else { continue }
-                startWorker(project)
+                startWorker(project, cause: cause)
             }
             try? await Task.sleep(for: .milliseconds(300))
         }
@@ -75,12 +75,13 @@ extension AppState {
         runningServersStore.save([])
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let started = await self.relaunch(saved, after: .seconds(3))
+            let started = await self.relaunch(saved, after: .seconds(3),
+                                              cause: "reopened: it was running when Owl Monitor last quit")
             guard !started.isEmpty else { return }
             AppLog.shared.event("Reopened \(started.count) server(s) from the last session: \(started.joined(separator: ", "))")
             self.route(NotificationItem(
-                title: "Reopened \(started.count) server\(started.count == 1 ? "" : "s")",
-                body: "They were running when Owl Monitor quit: \(started.joined(separator: ", ")).",
+                title: String(localized: "Reopened \(started.count) servers"),
+                body: String(localized: "Running when Owl Monitor quit: \(started.joined(separator: ", "))."),
                 category: .recovery, severity: .passive, projectID: nil, action: .none))
         }
     }
@@ -91,11 +92,9 @@ extension AppState {
         Task { @MainActor [weak self] in
             guard let self else { return }
             // A short settle so the relaunch doesn't race the stopped runners' state transitions.
-            let started = await self.relaunch(servers, after: .milliseconds(500))
+            // Each one it starts is logged with this cause, so no summary line.
+            _ = await self.relaunch(servers, after: .milliseconds(500), cause: "back after the build of \(buildName)")
             self.serversAwaitingBuild.removeAll { servers.contains($0) }
-            if !started.isEmpty {
-                AppLog.shared.event("Build \(buildName) done: restarted \(started.joined(separator: ", "))")
-            }
         }
     }
 }

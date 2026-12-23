@@ -21,6 +21,8 @@ struct OwlMonitorApp: App {
         }
         .commands {
             AddProjectCommand(app: appState)
+            SidebarCommands()          // View ▸ Show/Hide Sidebar
+            ViewCommands()
             ServerCommands(app: appState)
             WindowCommands()
         }
@@ -43,14 +45,33 @@ struct OwlMonitorApp: App {
         Window("Doctor", id: "doctor") {
             DoctorSheet().environment(appState).environment(\.locale, appState.uiLocale)
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 900, height: 620)
+        .windowResizability(.contentMinSize)
         .commandsRemoved()
 
         Window("History", id: "history") {
             HistoryView().environment(appState).environment(\.locale, appState.uiLocale)
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 480, height: 640)
+        .windowResizability(.contentMinSize)
         .commandsRemoved()
+    }
+}
+
+/// View ▸ Show/Hide Processes and Charts: the menu twins of the Activity card's two disclosures, sharing
+/// their remembered state.
+struct ViewCommands: Commands {
+    static let processesKey = "activityProcessesShown"
+    static let chartsKey = "activityChartsShown"
+    @AppStorage(Self.processesKey) private var processesShown = true
+    @AppStorage(Self.chartsKey) private var chartsShown = false
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button(processesShown ? "Hide Processes" : "Show Processes") { processesShown.toggle() }
+            Button(chartsShown ? "Hide Charts" : "Show Charts") { chartsShown.toggle() }
+            Divider()
+        }
     }
 }
 
@@ -110,7 +131,7 @@ struct ServerCommands: Commands {
 
             Button(devUp ? "Restart" : "Start") {
                 guard let p = app.selectedProject else { return }
-                if let s = app.sessions[p.id], s.state.isActive { s.recycle() } else { app.launch(p) }
+                if let s = app.sessions[p.id], s.state.isActive { s.recycle(cause: "Restart from the Server menu") } else { app.launch(p) }
             }
             .keyboardShortcut("r")
             .disabled(project == nil)
@@ -151,7 +172,7 @@ struct ServerCommands: Commands {
             Divider()
 
             Button("Open in Browser") { if let p = app.selectedProject { app.openInBrowser(p) } }
-                .keyboardShortcut("o")
+                .keyboardShortcut("o", modifiers: [.command, .shift])   // ⌘O means Open everywhere
                 .disabled(!live)
 
             Button("Copy URL") { if let p = app.selectedProject { app.copyServerURL(p) } }
@@ -162,7 +183,7 @@ struct ServerCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(project == nil)
 
-            Button("Reveal in Finder") { if let p = app.selectedProject { app.openInFinder(p) } }
+            Button("Open in Finder") { if let p = app.selectedProject { app.openInFinder(p) } }
                 .disabled(project == nil)
 
             Divider()
@@ -207,11 +228,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let gptQuota = CodexQuotaMonitor()
     private var quotaHUD: QuotaHUDController?
     private var menuBarItem: MenuBarStatusController?
+    private weak var appState: AppState?
 
     /// Called once from the main window's `onAppear` with the app's shared state — the HUD needs it to
     /// build the controls menu. Guarded so a window reopen doesn't spawn a second HUD.
     func attach(appState: AppState) {
         guard quotaHUD == nil else { return }
+        self.appState = appState
         appState.claudeQuota = claudeQuota
         appState.codexQuota = gptQuota
         // One continuous notch bar: project-status icons (left) + notch + quota readout (right).
@@ -222,81 +245,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.applyDisplayMode() } }
+        appState.statusDisplayDidChange = { [weak self] in self?.applyDisplayMode() }
         applyDisplayMode()
     }
 
     private func applyDisplayMode() {
         let external = NSScreen.screens.contains { !$0.hasNotch }
-        quotaHUD?.setActive(!external)
-        menuBarItem?.setActive(external)
-    }
-}
-
-/// The menu-bar icon: the logo's 7-dot constellation, drawn one dot per *live* process — each tinted
-/// by that process's OWN status (running green ▸ starting orange ▸ failed/stopped red). So two
-/// servers, one green and one red, show as two differently-coloured dots instead of a single
-/// aggregate dot that's red whenever anything is red. The first process takes the centre slot; each
-/// further one fills a scattered slot (fixed order, so dots don't flicker); past 7 they're not shown.
-/// Unused slots use `labelColor` so they adapt like every other menu-bar icon (black/white).
-struct MenuBarStatusIcon: View {
-    @Environment(AppState.self) private var app
-    /// Colour for the resting (no live process) dots. Defaults to `labelColor`; the quota HUD passes a
-    /// wallpaper-reactive black/white so the glyph tracks the desktop like a real menu-bar item.
-    var restColor: NSColor = .labelColor
-
-    private static let iconSize: CGFloat = 18                 // menu-bar glyph size (points)
-    private static let dotRadiusRatio: CGFloat = 0.115        // dot radius ÷ icon size
-
-    /// Dot-slot centres (normalized, SVG top-down y — from `logo.svg`), in a fixed *scattered* order:
-    /// centre, then corners and edges. Index = the Nth live process.
-    private static let slots: [(x: CGFloat, y: CGFloat)] = [
-        (0.500, 0.500),  // centre — the first process
-        (0.830, 0.326),  // top-right
-        (0.170, 0.686),  // bottom-left
-        (0.169, 0.326),  // top-left
-        (0.831, 0.684),  // bottom-right
-        (0.500, 0.171),  // top
-        (0.500, 0.830),  // bottom
-    ]
-
-    /// One colour per live run-control (dev/worker/build/preview, any project), by its own status.
-    /// Stable order, capped at the slot count.
-    private var dotColors: [NSColor] {
-        app.projects.flatMap { app.runControls(for: $0) }
-            .filter(\.isLive)
-            // By launch time → the first/oldest process holds the centre slot and each newer one fills
-            // the next scattered slot (tabID breaks ties so the order stays stable between renders).
-            .sorted { ($0.startedAt ?? .distantPast, $0.tabID) < ($1.startedAt ?? .distantPast, $1.tabID) }
-            .prefix(Self.slots.count)
-            .map { NSColor($0.status.color) }
-    }
-
-    var body: some View {
-        // A drawing-handler NSImage is THE way to do a menu-bar icon: it sizes correctly and AppKit
-        // re-runs the handler on redraw, so `labelColor` tracks the menu bar's light/dark appearance.
-        // A new NSImage is built whenever the dot colours change (a process starts/stops/changes state).
-        let colors = dotColors
-        return Image(nsImage: Self.icon(dots: colors, rest: restColor))
-            .renderingMode(.original)
-            .accessibilityLabel("Owl Monitor")
-            .accessibilityValue(colors.isEmpty ? "idle"
-                : "\(colors.count) active process\(colors.count == 1 ? "" : "es")")
-    }
-
-    /// Draw the full 7-dot constellation: the first N slots take live processes' status colours, the
-    /// rest use `rest` (resting/unused), so the logo is always visible.
-    private static func icon(dots: [NSColor], rest: NSColor) -> NSImage {
-        let size = iconSize
-        return NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
-            let r = size * dotRadiusRatio
-            for (i, slot) in slots.enumerated() {
-                let color = i < dots.count ? dots[i] : rest
-                color.setFill()
-                let cx = slot.x * size
-                let cy = (1 - slot.y) * size   // SVG is top-down; AppKit drawing is bottom-up
-                NSBezierPath(ovalIn: NSRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r)).fill()
-            }
-            return true
-        }
+        guard let settings = appState?.settings else { return }
+        quotaHUD?.setActive(!external && settings.showNotchBar)
+        menuBarItem?.setActive(external && settings.showMenuBarItem)
     }
 }

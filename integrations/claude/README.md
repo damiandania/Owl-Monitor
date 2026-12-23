@@ -44,11 +44,11 @@ truncated tail.
 It deliberately does **not** touch `xcodebuild`, `go build`, `cargo build`, `docker build`,
 `make`, `npm install`, `npm test`, `npm run dev:<variant>`, or any command that already calls
 `owl-monitor`. There is **no inline escape hatch**: dev/build/preview launches always route through
-the app. To run one unsupervised, uninstall the hook (Settings → General → Claude Code).
+the app. To run one unsupervised, uninstall the hook (Settings → AI Tools → Owl Monitor → Claude Code).
 
 ## Install
 
-**Easiest — from the app:** Owl Monitor → **Settings → General → Claude Code** → **Install hook**
+**Easiest — from the app:** Owl Monitor → **Settings → AI Tools → Owl Monitor → Claude Code** → **Install**
 (and **Uninstall hook** to remove it). It writes the script to `~/.claude/hooks/` and adds the
 PreToolUse entry to `~/.claude/settings.json`, preserving your other settings. Restart Claude Code
 afterwards (hooks load at session start).

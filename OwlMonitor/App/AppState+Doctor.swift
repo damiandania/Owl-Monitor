@@ -134,7 +134,9 @@ extension AppState {
     func apply(_ r: ResourceAdvisor.Recommendation) {
         switch r.action {
         case .stopDevServer:
-            stopAllSessions()
+            // The recommendation names ONE server (its synthetic id); only the aggregated row (-1) means all.
+            let cause = "a Doctor recommendation you applied"
+            if r.id == -1 { stopAllSessions(cause: cause) } else { stopServer(rowID: r.id, cause: cause) }
         case .closeProcess:
             if r.id > 0 { Self.killPid(r.id) }   // foreign — caller has confirmed
         case .keep, .investigate:

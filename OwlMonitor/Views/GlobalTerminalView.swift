@@ -10,6 +10,8 @@ struct GlobalTerminalView: View {
     /// Identity of each tab's glass, so tabs arriving and leaving morph in and out of their
     /// neighbours instead of popping.
     @Namespace private var tabGlass
+    /// The Claude shell waiting for a yes before it's stopped: Owl Monitor didn't start it.
+    @State private var pendingKill: ProcessRow?
 
     private enum Tab: Identifiable {
         case control(RunControl)
@@ -77,6 +79,7 @@ struct GlobalTerminalView: View {
         }
         .dmCard()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .killConfirmation($pendingKill)
     }
 
     @ViewBuilder private func tabButton(for tab: Tab, selected: Bool) -> some View {
@@ -88,14 +91,14 @@ struct GlobalTerminalView: View {
                         // Double-click a project's tab to jump to that project's page in Owl Monitor
                         // (its dashboard in the sidebar selection), not just to its terminal.
                         onOpen: { app.selectedProjectID = c.projectID },
-                        closeTitle: "Close \(c.title) · \(c.projectName)", onClose: c.onClose)
+                        closeTitle: String(localized: "Close \(c.title) of \(c.projectName)"), onClose: c.onClose)
         case .claude(let row):
             TerminalTab(icon: "terminal", assetIcon: "ClaudeLogo", name: row.name,
-                        help: "\(row.name) — pid \(row.id)",
-                        isPressure: false, selected: selected, status: .red,
+                        help: "\(row.name) — PID \(row.id)",
+                        isPressure: false, selected: selected, status: .green,
                         onSelect: { app.selectedTerminalID = "claude:\(row.id)" },
-                        closeTitle: "Stop \(row.name) (pid \(row.id))",
-                        onClose: { app.killProcessRow(row) })
+                        closeTitle: String(localized: "Stop Claude Shell (PID \(String(row.id)))…"),
+                        onClose: { pendingKill = row })
         case .pressure:
             TerminalTab(icon: "exclamationmark.triangle.fill", name: String(localized: "System Pressure"),
                         help: String(localized: "System under pressure — suggested processes to free up"),
@@ -115,7 +118,7 @@ struct GlobalTerminalView: View {
                         footer: c.timerMode.map { AnyView(RunTimerBar(mode: $0)) },
                         terminalTheme: app.settings.terminalTheme)
         case .claude(let row):
-            ClaudeShellPane(shell: row)
+            ClaudeShellPane(shell: row, onStop: { pendingKill = row })
         }
     }
 
@@ -163,6 +166,11 @@ struct GlobalTerminalView: View {
             .glassEffect(glass, in: .capsule)
             .onHover { hovering = $0 }
             .animation(Motion.feedback, value: hovering)
+            // The ✕ only shows on hover; this is its other route.
+            .contextMenu {
+                if let onOpen { Button("Show Project", action: onOpen) }
+                Button(closeTitle, action: onClose)
+            }
         }
 
         private var glass: Glass {
@@ -209,6 +217,7 @@ struct GlobalTerminalView: View {
     private struct ClaudeShellPane: View {
         @Environment(AppState.self) private var app
         let shell: ProcessRow
+        let onStop: () -> Void
         @State private var command = ""
 
         var body: some View {
@@ -216,18 +225,18 @@ struct GlobalTerminalView: View {
                 HStack(spacing: 8) {
                     Image("ClaudeLogo").renderingMode(.template).resizable().scaledToFit()
                         .frame(width: 13, height: 13).foregroundStyle(.primary)
-                    Text(shell.name).fontWeight(.semibold).foregroundStyle(.red)
-                    Text("pid \(shell.id)").font(.caption).foregroundStyle(.secondary)
+                    Text(shell.name).fontWeight(.semibold)
+                    Text("PID \(String(shell.id))").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Text(metrics).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    Button(role: .destructive) { app.killProcessRow(shell) } label: {
-                        Label("Stop", systemImage: "stop.fill")
+                    Button(role: .destructive, action: onStop) {
+                        Label("Stop…", systemImage: "stop.fill")
                     }
                     .buttonStyle(.bordered).controlSize(.small)
-                    .help("Stop \(shell.name) (pid \(shell.id))")
+                    .help("Stop this shell")
                 }
                 ScrollView {
-                    Text(command.isEmpty ? "resolving…" : command)
+                    Text(command.isEmpty ? "Reading the command…" : command)
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,10 +258,7 @@ struct GlobalTerminalView: View {
             // CPU/mem snapshot is frozen at the last membership change — read the LIVE row here, so
             // only this small pane (not the tab strip) re-renders on each metrics tick.
             let live = app.systemSampler.processes.first { $0.id == shell.id } ?? shell
-            let mem = live.memBytes >= 1_073_741_824
-                ? String(format: "%.1f GB", live.memBytes / 1_073_741_824)
-                : "\(Int(live.memBytes / 1_048_576)) MB"
-            return String(format: "%.0f%% · %@", live.cpuPerCore, mem)
+            return "\(ValueText.percent(live.cpuPerCore)) · \(ValueText.memory(live.memBytes))"
         }
 
         /// The real command a Claude shell runs — everything after the `source <snapshot> … && `

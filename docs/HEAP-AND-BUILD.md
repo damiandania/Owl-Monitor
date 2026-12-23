@@ -100,8 +100,9 @@ relaunch, so a stale OOM message can't trigger a second climb — only a *fresh*
 **First, if RAM is short, the build pauses ALL active dev servers** (not just this project's — even another
 project's server can starve the build on a small machine) and relaunches them after. "Short" is
 `MemoryGuard.shouldPauseServersForBuild`: always on a Mac under 16 GB; on a bigger one only when the kernel
-reports memory pressure (warning or critical) or the free RAM (total − active − wired − compressed) is below
-the build's heap + 2 GB. On a 24 GB Mac with room, the build runs **beside** the other servers, and only a
+reports **critical** memory pressure, the point where it starts killing processes itself. A pause restarts the
+other projects' servers, so a free-RAM estimate or the kernel's warning level no longer triggers one: on a 24 GB
+Mac running four servers they held on every build. On a 24 GB Mac the build runs **beside** the other servers, and only a
 build that paused them (`AppState.buildsHoldingRAM`) makes other projects' launches wait (`buildHoldsRAM` in
 `status --json`). This project's own dev server or preview is always stopped for its build. When the build
 ends (passed or failed) it starts again whatever it stopped — its own dev server or preview and the servers it
@@ -193,7 +194,7 @@ server on a fresh app launch still finds `node` (no `exit 127`).
 
 > The `--build` reader and `buildLogPath` field touch the CLI + shared `IPCProtocol`, so they *do*
 > need the CLI rebuilt — but the CLI now ships **inside the app bundle** and is symlinked into
-> `~/.local/bin` (Settings → Claude Code → **Install CLI**), so a fresh app build keeps them in lockstep.
+> `~/.local/bin` (Settings → AI Tools → Owl Monitor → **Install**), so a fresh app build keeps them in lockstep.
 
 ---
 

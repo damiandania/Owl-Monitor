@@ -8,6 +8,7 @@ struct ProjectSidebar: View {
     /// Folder groups the user has collapsed. Empty ⇒ every group expanded (the default).
     @State private var collapsed: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         @Bindable var app = app
@@ -34,12 +35,21 @@ struct ProjectSidebar: View {
         .contextMenu(forSelectionType: Project.ID.self) { ids in
             if let project = project(in: ids) {
                 Button(isRunning(project) ? "Stop Server" : "Start Server") { toggleServer(project) }
+                if app.activeSession(for: project) != nil {
+                    Button("Open in Browser") { app.openInBrowser(project) }
+                    Button("Copy URL") { app.copyServerURL(project) }
+                }
                 Divider()
-                Button("Remove Project", role: .destructive) { app.removeProject(project.id) }
+                Button("Open in Editor") { app.openInEditor(project) }
+                Button("Open in Finder") { app.openInFinder(project) }
+                Divider()
+                Button("Remove Project", role: .destructive) { remove(project) }
             }
         } primaryAction: { ids in
             if let project = project(in: ids) { toggleServer(project) }
         }
+        // Delete removes the selected project. Nothing on disk goes, and ⌘Z brings it back.
+        .onDeleteCommand { if let project = app.selectedProject { remove(project) } }
         .overlay {
             if app.projects.isEmpty {
                 ContentUnavailableView {
@@ -70,20 +80,16 @@ struct ProjectSidebar: View {
         }
     }
 
-    /// One project row: icon · name · running dot. Selectable (tagged); its actions are the list's
+    /// One project row: icon · name · server state. Selectable (tagged); its actions are the list's
     /// context menu and double-click.
     @ViewBuilder private func projectRow(_ project: Project) -> some View {
         let state = app.session(for: project)?.state
         Label {
             HStack(spacing: 8) {
                 Text(project.name).lineLimit(1)
-                if let state, state.isActive {
+                if let state, state.showsInSidebar {
                     Spacer(minLength: 4)
-                    // Running indicator: status tint (green = running, orange = launching, …) — a
-                    // fixed colour because it carries meaning. drawingGroup so the selected-row
-                    // vibrancy can't darken it (see StatusDot).
-                    StatusDot(color: state.tint, size: 9, drawingGroup: true, accessibilityLabel: state.label)
-                        .help("Server: \(state.label)")
+                    ServerStateMark(state: state)
                         // Pops in when the server starts; Reduce Motion keeps it to a plain fade.
                         .transition(.pop(reduceMotion: reduceMotion))
                 }
@@ -93,7 +99,7 @@ struct ProjectSidebar: View {
             // sidebar's accent tint like any other sidebar icon.
             ProjectIconView(project: project, size: 16)
         }
-        // Cross-fades the dot's colour (orange → green) and runs its enter/exit transition.
+        // Runs the mark's enter/exit transition and cross-fades one state into the next.
         .animation(Motion.state(reduceMotion), value: state)
         .help("Double-click to start or stop the server")
         .tag(project.id)
@@ -124,7 +130,50 @@ struct ProjectSidebar: View {
         app.session(for: project)?.state.isActive == true
     }
 
+    private func remove(_ project: Project) { app.removeProject(project.id, undoManager: undoManager) }
+
     private func toggleServer(_ project: Project) {
         if isRunning(project) { app.stop(project) } else { app.launch(project) }
+    }
+}
+
+private extension SessionState {
+    /// Idle and stopped rows stay clean; a server that is up, on its way, or has failed gets a mark.
+    var showsInSidebar: Bool {
+        if case .failed = self { return true }
+        return isActive
+    }
+
+    /// The failure's own message can run to paragraphs; the sidebar only names the state.
+    var shortLabel: String {
+        if case .failed = self { return String(localized: "Failed") }
+        return label
+    }
+}
+
+/// A server's state at the end of its sidebar row. Each state has its own shape as well as its own
+/// colour, so it reads without colour: a dot (running), a spinner (launching or recycling), a warning
+/// triangle (unresponsive), an octagon (failed).
+private struct ServerStateMark: View {
+    let state: SessionState
+
+    var body: some View {
+        Group {
+            switch state {
+            case .launching, .recycling:
+                ProgressView().controlSize(.mini)
+            case .degraded:
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(state.tint)
+            case .failed:
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(state.tint)
+            default:
+                // drawingGroup so the selected row's vibrancy can't darken it (see StatusDot).
+                StatusDot(color: state.tint, size: 9, drawingGroup: true, accessibilityLabel: state.shortLabel)
+            }
+        }
+        .font(.caption)
+        .frame(width: 14)
+        .accessibilityLabel(state.shortLabel)
+        .help("Server: \(state.shortLabel)")
     }
 }

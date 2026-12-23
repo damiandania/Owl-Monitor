@@ -61,6 +61,7 @@ targets:
     sources:
       - owl-monitor
       - path: OwlMonitor/Model/IPCProtocol.swift
+      - path: OwlMonitor/Model/ActivityLog.swift
       - path: OwlMonitor/Sys/ipc.c
     settings:
       base:

@@ -57,12 +57,12 @@ struct ProjectOpenGroup: View {
                     Button { app.openInBrowser(project) } label: {
                         Label("Open in Browser", systemImage: "globe")
                     }
-                    .help("Open http://localhost:\(port) in \(app.settings.browser ?? "your browser")")
+                    .help("Open localhost:\(String(port)) in \(app.settings.browser ?? String(localized: "the default browser"))")
                 }
                 Button { app.openInEditor(project) } label: {
                     Label("Open in Editor", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
-                .help("Open in \(app.settings.editor ?? "your editor")")
+                .help("Open the project in \(app.settings.editor ?? app.installedEditors.first ?? "Visual Studio Code")")
                 Button { app.openInFinder(project) } label: {
                     Label("Open in Finder", systemImage: "folder")
                 }
@@ -132,6 +132,12 @@ extension AppState {
         Self.open(target: project.path, withAppNamed: editor, fallback: URL(fileURLWithPath: project.path))
     }
 
+    /// Open one file (e.g. a skill's SKILL.md) in the editor chosen in Settings.
+    func openInEditor(file url: URL) {
+        let editor = settings.editor ?? installedEditors.first ?? "Visual Studio Code"
+        Self.open(target: url.path, withAppNamed: editor, fallback: url)
+    }
+
     func openInFinder(_ project: Project) {
         NSWorkspace.shared.open(URL(fileURLWithPath: project.path))
     }
@@ -178,6 +184,3 @@ extension AppState {
         do { try task.run() } catch { NSWorkspace.shared.open(fallback) }
     }
 }
-
-// The build control moved into the dashboard's run-control column (see RunControlRow), so the
-// toolbar build button / "Build Running" label that used to live here are gone.

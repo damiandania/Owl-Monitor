@@ -2,90 +2,210 @@
   "sourceLanguage" : "en",
   "version" : "1.0",
   "strings" : {
+    " A backup was saved to “%@”." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : " Se guardó una copia en «%@»." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : " Une copie a été enregistrée dans « %@ »." } } } },
+    " — double-click to open the project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : " (doble clic para abrir el proyecto)" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : " (double-cliquez pour ouvrir le projet)" } } } },
+    "% of machine" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "% del equipo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "% de la machine" } } } },
     "%@ build completed successfully." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "La compilación de %@ finalizó con éxito." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le build de %@ a réussi." } } } },
     "%@ build failed." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Falló la compilación de %@." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le build de %@ a échoué." } } } },
+    "%@ couldn’t be read and was reset to defaults." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo leer %@ y se restableció a los valores predeterminados." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ n'a pas pu être lu et a été réinitialisé aux valeurs par défaut." } } } },
+    "%@ error" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Error de %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Erreur de %@" } } } },
     "%@ exited with code %lld." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ salió con el código %lld." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ s'est arrêté avec le code %lld." } } } },
+    "%@ is building outside Owl Monitor. Run builds via ‘owl-monitor build’ so the server is stopped first." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ se está compilando fuera de Owl Monitor. Usa «owl-monitor build» para que antes se detenga el servidor." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ se compile hors d'Owl Monitor. Utilisez « owl-monitor build » pour que le serveur soit d'abord arrêté." } } } },
     "%@ is responding again." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ vuelve a responder." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ répond à nouveau." } } } },
+    "%@ is running outside Owl Monitor. Start servers via ‘owl-monitor up’ so they're supervised." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ está en marcha fuera de Owl Monitor. Arranca los servidores con «owl-monitor up» para que estén supervisados." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ tourne hors d'Owl Monitor. Démarrez les serveurs avec « owl-monitor up » pour qu'ils soient supervisés." } } } },
+    "%@ left" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Queda %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Reste %@" } } } },
     "%@ ran out of memory; restarting with %lld GB." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ se quedó sin memoria; reiniciando con %lld GB." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ a manqué de mémoire ; redémarrage avec %lld Go." } } } },
+    "%@ returned no usage data. Trying again." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ no devolvió datos de uso. Reintentando." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ n'a renvoyé aucune donnée d'usage. Nouvel essai." } } } },
     "%@ stopped responding." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ dejó de responder." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ a cessé de répondre." } } } },
     "%@ was hung and has been restarted." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ estaba colgado y se reinició." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ était bloqué et a été redémarré." } } } },
+    "%@ was reset" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ se restableció" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ a été réinitialisé" } } } },
+    "%@ — in another worktree" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ (en otro worktree)" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ (dans un autre worktree)" } } } },
     "%@ — software volume, %d%%" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volumen por software, %d%%" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volume logiciel, %d%%" } } } },
     "%@ — system volume, %d%%" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volumen del sistema, %d%%" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ — volume système, %d%%" } } } },
+    "%lld more projects" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld more project" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld more projects" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld proyecto más" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld proyectos más" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld projet de plus" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld projets de plus" } } } } } } },
+    "%lld of %lld" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld de %lld" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld sur %lld" } } } },
+    "%lld of %lld records" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld de %lld registros" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld sur %lld entrées" } } } },
+    "%lld other servers are running." : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld other server is running." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld other servers are running." } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Hay %lld servidor más en marcha." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Hay %lld servidores más en marcha." } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld autre serveur est en marche." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld autres serveurs sont en marche." } } } } } } },
+    "%lld selected" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld seleccionados" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld sélectionnés" } } } },
+    "%lld–%lld of %lld" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld–%lld de %lld" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld–%lld sur %lld" } } } },
+    "1 Hour" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "1 hora" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "1 heure" } } } },
+    "1 Minute" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "1 minuto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "1 minute" } } } },
+    "15 Minutes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "15 minutos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "15 minutes" } } } },
+    "2 Hours" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "2 horas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "2 heures" } } } },
+    "2 Minutes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "2 minutos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "2 minutes" } } } },
+    "30 Minutes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "30 minutos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "30 minutes" } } } },
+    "5 Minutes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "5 minutos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "5 minutes" } } } },
+    "A separate copy, which may not match this app" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Una copia aparte, que puede no coincidir con esta app" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une copie séparée, qui peut ne pas correspondre à cette app" } } } },
+    "AI Tools" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Herramientas de IA" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Outils d'IA" } } } },
+    "AI analysis" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Análisis con IA" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse par IA" } } } },
+    "Actions" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Actions" } } } },
     "Activity" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Actividad" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Activité" } } } },
     "Activity bars" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Barras de actividad" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Barres d’activité" } } } },
+    "Activity log" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Registro de actividad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Journal d’activité" } } } },
+    "Add" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter" } } } },
     "Add Project" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar proyecto" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un projet" } } } },
     "Add Project…" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar proyecto…" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un projet…" } } } },
+    "Add Variable" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir variable" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter une variable" } } } },
+    "Add a project first. Claude then explains why its server or build failed." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añade primero un proyecto. Después, Claude explica por qué falló su servidor o su build." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajoutez d'abord un projet. Claude explique ensuite pourquoi son serveur ou son build a échoué." } } } },
     "Add a project folder to start monitoring it." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregá una carpeta de proyecto para empezar a monitorearla." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajoutez un dossier de projet pour commencer à le surveiller." } } } },
+    "Add a project folder…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añade una carpeta de proyecto…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajoute un dossier de projet…" } } } },
+    "Add a skill with Claude" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añade un skill con Claude" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un skill avec Claude" } } } },
+    "Add a variable" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añade una variable" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajoute une variable" } } } },
+    "Add with Claude" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir con Claude" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter avec Claude" } } } },
+    "Add with Claude…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir con Claude…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter avec Claude…" } } } },
     "After %d h" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Tras %d h" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Après %d h" } } } },
     "After %d min" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Tras %d min" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Après %d min" } } } },
-    "AI analysis" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Análisis con IA" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse par IA" } } } },
-    "Filter Log" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar registro" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer le journal" } } } },
-    "No Project Selected" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún proyecto seleccionado" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet sélectionné" } } } },
-    "Open in %@" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en %@" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans %@" } } } },
-    "Open in Finder" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en Finder" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le Finder" } } } },
-    "Processes" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Procesos" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus" } } } },
-    "Remove Project" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar proyecto" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer le projet" } } } },
-    "answer the macOS permission prompt" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "responde al aviso de permiso de macOS" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "répondez à la demande d’autorisation de macOS" } } } },
+    "Agents and terminals drive Owl Monitor with `owl-monitor`. It's a link in `~/.local/bin` to the copy inside this app, so it's always the same version as the app." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Los agentes y las terminales controlan Owl Monitor con `owl-monitor`. Es un enlace en `~/.local/bin` a la copia que lleva esta app, así que siempre es la misma versión que la app." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les agents et les terminaux pilotent Owl Monitor avec `owl-monitor`. C’est un lien dans `~/.local/bin` vers la copie incluse dans l’app : il a toujours la même version que l’app." } } } },
+    "All %lld recorded events are deleted for good. The servers' log files stay." : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "The %lld recorded event is deleted for good. The servers' log files stay." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "All %lld recorded events are deleted for good. The servers' log files stay." } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "El evento registrado (%lld) se borra para siempre. Los archivos de registro de los servidores se conservan." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Los %lld eventos registrados se borran para siempre. Los archivos de registro de los servidores se conservan." } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "L'événement enregistré (%lld) est supprimé définitivement. Les journaux des serveurs restent." } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Les %lld événements enregistrés sont supprimés définitivement. Les journaux des serveurs restent." } } } } } } },
+    "Also sends every enabled notification to this Slack, Discord or other incoming webhook, as JSON with `text` and `content`. Leave it empty to turn it off." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Envía también cada notificación activada a este webhook de Slack, Discord u otro, en JSON con `text` y `content`. Déjalo vacío para desactivarlo." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoie aussi chaque notification activée à ce webhook Slack, Discord ou autre, en JSON avec `text` et `content`. Laissez vide pour désactiver." } } } },
+    "Analyze" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Analizar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyser" } } } },
+    "Analyzing" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Analizando" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse en cours" } } } },
     "Appearance" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Apariencia" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Apparence" } } } },
+    "Asking Claude…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Consultando a Claude…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Demande à Claude…" } } } },
+    "Auto" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } } } },
     "Auto-close orphaned dev processes under pressure" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar automáticamente procesos de desarrollo huérfanos bajo presión" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer automatiquement les processus de dev orphelins sous pression" } } } },
+    "Auto-closed %lld to relieve pressure: %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Se cerraron %lld automáticamente para aliviar la presión: %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld fermés automatiquement pour réduire la pression : %@" } } } },
     "Behavior" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Comportamiento" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Comportement" } } } },
-    "Browser (Open)" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Navegador (Abrir)" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Navigateur (Ouvrir)" } } } },
+    "Branch" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Rama" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Branche" } } } },
+    "Branch: %@ — switch branch / worktree, or create one" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Rama: %@. Cambia de rama o worktree, o crea uno" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Branche : %@. Changer de branche ou de worktree, ou en créer un" } } } },
+    "Browser" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Navegador" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Navigateur" } } } },
     "Build" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Compiler" } } } },
@@ -95,51 +215,209 @@
     "Build memory" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Memoria de compilación" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mémoire de build" } } } },
+    "Build progress" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Progreso del build" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Progression du build" } } } },
     "Build succeeded" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilación exitosa" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Build réussi" } } } },
+    "Build, then restart what it stopped" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Compila y vuelve a arrancar lo que paró" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Compile, puis relance ce qu’il a arrêté" } } } },
+    "Building" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilando" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Compilation" } } } },
     "Building…" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilando…" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Compilation…" } } } },
     "Builds (success / failure)" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Compilaciones (éxito / fallo)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Builds (succès / échec)" } } } },
-    "can't check the audio permission" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "no se puede comprobar el permiso de audio" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "impossible de vérifier l’autorisation audio" } } } },
+    "CLI not installed" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "CLI no instalada" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "CLI non installée" } } } },
+    "CPU" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "CPU" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "CPU" } } } },
+    "CPU %@ · Memory %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "CPU %@ · Memoria %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "CPU %@ · Mémoire %@" } } } },
+    "Cancel" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cancelar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Annuler" } } } },
     "Categories" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Categorías" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Catégories" } } } },
+    "Category" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Categoría" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Catégorie" } } } },
+    "Charts" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Gráficas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Graphiques" } } } },
+    "Claude Code" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code" } } } },
+    "Claude Code sessions that try `npm run dev`, `nuxt dev` or a build are stopped and told to use `owl-monitor`, so every server runs here. Adds a PreToolUse hook to `~/.claude/settings.json`." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Las sesiones de Claude Code que intentan `npm run dev`, `nuxt dev` o un build se detienen y se les indica usar `owl-monitor`, así todos los servidores corren aquí. Añade un hook PreToolUse a `~/.claude/settings.json`." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les sessions Claude Code qui tentent `npm run dev`, `nuxt dev` ou un build sont arrêtées et invitées à utiliser `owl-monitor` : tous les serveurs tournent ici. Ajoute un hook PreToolUse à `~/.claude/settings.json`." } } } },
+    "Claude Code shell, not supervised" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "shell de Claude Code, sin supervisar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "shell de Claude Code, non supervisé" } } } },
+    "Claude Code started this command (PID %@). It ends at once, and the session sees it fail." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code lanzó este comando (PID %@). Termina al instante y la sesión lo verá fallar." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code a lancé cette commande (PID %@). Elle s'arrête aussitôt et la session la verra échouer." } } } },
+    "Claude finds what uses the most memory and what to close to free it." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude busca qué ocupa más memoria y qué cerrar para liberarla." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude cherche ce qui occupe le plus de mémoire et quoi fermer pour la libérer." } } } },
+    "Claude quota left, not updated lately. Run a Claude session to refresh it." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuota restante de Claude, sin actualizar hace un rato. Abre una sesión de Claude para refrescarla." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quota restant de Claude, non actualisé récemment. Lancez une session Claude pour l'actualiser." } } } },
+    "Claude quota left: 5-hour window, then 7-day window" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuota restante de Claude: ventana de 5 horas y ventana de 7 días" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quota restant de Claude : fenêtre de 5 heures, puis de 7 jours" } } } },
+    "Claude reads the logs and configuration of %@ and explains why its server or build failed. It changes nothing." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude lee los registros y la configuración de %@ y explica por qué falló su servidor o su build. No cambia nada." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude lit les journaux et la configuration de %@ et explique pourquoi son serveur ou son build a échoué. Il ne modifie rien." } } } },
+    "Claude reported an error" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude devolvió un error" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude a signalé une erreur" } } } },
+    "Claude reviews the heaviest processes on this Mac and says what's safe to close." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude revisa los procesos más pesados de este Mac y dice cuáles se pueden cerrar sin riesgo." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude examine les processus les plus lourds de ce Mac et dit lesquels fermer sans risque." } } } },
+    "Cleaned up %lld orphaned processes" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Cleaned up %lld orphaned process" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Cleaned up %lld orphaned processes" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Se cerró %lld proceso huérfano" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Se cerraron %lld procesos huérfanos" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld processus orphelin fermé" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld processus orphelins fermés" } } } } } } },
+    "Clear Filter" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar filtro" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effacer le filtre" } } } },
+    "Clear History" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrar historial" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effacer l'historique" } } } },
+    "Clear History…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrar historial…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effacer l'historique…" } } } },
     "Clear Log" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Limpiar registro" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effacer le journal" } } } },
+    "Clear all history?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Borrar todo el historial?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effacer tout l'historique ?" } } } },
+    "Clear the filter" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Quita el filtro" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Efface le filtre" } } } },
     "Click + to add a project folder. Configure it in Settings." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Tocá + para agregar una carpeta de proyecto. Configurala en Ajustes." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cliquez sur + pour ajouter un dossier de projet. Configurez-le dans les Réglages." } } } },
+    "Close %@ of %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar %@ de %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer %@ de %@" } } } },
+    "Close %@…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar %@…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer %@…" } } } },
+    "Close %lld processes to free memory?" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Close %lld process to free memory?" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Close %lld processes to free memory?" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "¿Cerrar %lld proceso para liberar memoria?" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "¿Cerrar %lld procesos para liberar memoria?" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Fermer %lld processus pour libérer de la mémoire ?" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Fermer %lld processus pour libérer de la mémoire ?" } } } } } } },
+    "Close Process" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar proceso" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer le processus" } } } },
+    "Close “%@”?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Cerrar «%@»?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer « %@ » ?" } } } },
     "Closed orphaned dev process" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Se cerró un proceso de desarrollo huérfano" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus de dev orphelin fermé" } } } },
     "Closed orphaned dev processes" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Se cerraron procesos de desarrollo huérfanos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus de dev orphelins fermés" } } } },
+    "Collapsed" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Contraído" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réduit" } } } },
+    "Collecting…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Recopilando…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Collecte…" } } } },
+    "Command-line tool" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Herramienta de línea de comandos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Outil en ligne de commande" } } } },
     "Complete" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Completo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Terminé" } } } },
+    "Copied" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copié" } } } },
+    "Copied!" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copié" } } } },
+    "Copy" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier" } } } },
+    "Copy Instructions" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar instrucciones" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier les instructions" } } } },
+    "Copy Log" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar registro" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier le journal" } } } },
+    "Copy Path" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar ruta" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier le chemin" } } } },
+    "Copy Report" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar informe" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier le rapport" } } } },
     "Copy URL" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar URL" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier l’URL" } } } },
-    "CPU" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "CPU" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "CPU" } } } },
+    "Copy the error" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copia el error" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copie l'erreur" } } } },
+    "Copy the filtered log to the clipboard" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copia el registro filtrado al portapapeles" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copie le journal filtré dans le presse-papiers" } } } },
+    "Copy the whole log to the clipboard" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Copia todo el registro al portapapeles" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copie tout le journal dans le presse-papiers" } } } },
+    "Cost: %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Coste: %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Coût : %@" } } } },
+    "Couldn't switch to %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cambiar a %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Impossible de passer à %@" } } } },
+    "Couldn't update AI Tools" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron actualizar las herramientas de IA" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Impossible de mettre à jour les outils d’IA" } } } },
+    "Crashes, failures and memory pressure play a sound and can break through Focus; the rest are silent. The last 5 also appear at the bottom of the sidebar." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Las caídas, los fallos y la presión de memoria suenan y pueden saltarse los modos de concentración; el resto son silenciosos. Los 5 últimos aparecen también al final de la barra lateral." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les plantages, les échecs et la pression mémoire émettent un son et peuvent passer outre la concentration ; le reste est silencieux. Les 5 derniers apparaissent aussi en bas de la barre latérale." } } } },
     "Crashes, recycles, builds and pressure events will appear here." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Acá aparecerán caídas, reciclados, compilaciones y eventos de presión." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les plantages, recyclages, builds et événements de pression apparaîtront ici." } } } },
+    "Crashes, restarts, builds and memory pressure" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Caídas, reinicios, builds y presión de memoria" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Plantages, redémarrages, builds et pression mémoire" } } } },
+    "Create" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Crear" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Créer" } } } },
+    "Create new branch from %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Crear una rama nueva desde %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Créer une branche à partir de %@" } } } },
+    "Creates a linked worktree of **%@** and adds it as a project." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Crea un worktree enlazado de **%@** y lo añade como proyecto." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Crée un worktree lié à **%@** et l'ajoute comme projet." } } } },
+    "Creating…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Creando…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Création…" } } } },
     "Dark" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Oscuro" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sombre" } } } },
     "Default heap for new projects" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Heap por defecto para proyectos nuevos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tas par défaut pour les nouveaux projets" } } } },
+    "Delete every recorded event" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Borra todos los eventos registrados" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprime tous les événements enregistrés" } } } },
+    "Detected at launch" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Se detecta al arrancar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Détecté au lancement" } } } },
     "Dev server CPU" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "CPU del servidor de desarrollo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "CPU du serveur de dev" } } } },
@@ -161,174 +439,514 @@
     "Dev server unresponsive" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor de desarrollo no responde" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le serveur de dev ne répond pas" } } } },
+    "Dismiss Pressure Suggestions" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Descartar sugerencias" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ignorer les suggestions" } } } },
+    "Doctor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Doctor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Docteur" } } } },
     "Doctor: heavy processes, Owl Monitor diagnosis, memory." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Doctor: procesos pesados, diagnóstico de Owl Monitor, memoria." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Doctor : processus lourds, diagnostic de Owl Monitor, mémoire." } } } },
-    "Editor (Code)" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Editor (Código)" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Éditeur (Code)" } } } },
+    "Doctor…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Doctor…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Docteur…" } } } },
+    "Done" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Listo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Terminé" } } } },
+    "Double-click to start or stop the server" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Doble clic para arrancar o detener el servidor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Double-cliquez pour démarrer ou arrêter le serveur" } } } },
+    "Drag to resize the process list — double-click to reset" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Arrastra para cambiar la altura de la lista; doble clic para restablecerla" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Faites glisser pour redimensionner la liste ; double-cliquez pour réinitialiser" } } } },
+    "Editor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Editor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Éditeur" } } } },
     "Enable notifications" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Activar notificaciones" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Activer les notifications" } } } },
+    "Environment" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Entorno" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Environnement" } } } },
+    "Errors" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Errores" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Erreurs" } } } },
+    "Every copy in .claude, .agents and .codex of %@ goes to the Trash. You can put it back from Finder." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Todas las copias en .claude, .agents y .codex de %@ van a la papelera. Puedes recuperarlas desde Finder." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Toutes les copies dans .claude, .agents et .codex de %@ vont à la corbeille. Vous pouvez les récupérer depuis le Finder." } } } },
+    "Every project: state, URL, last change" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cada proyecto: estado, URL, último cambio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Chaque projet : état, URL, dernier changement" } } } },
+    "Expanded" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Desplegado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Développé" } } } },
+    "External · not supervised" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Externo · sin supervisar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Externe · non supervisé" } } } },
     "Failed" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Falló" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Échec" } } } },
     "Failures (crash, gave up, OOM retry)" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Fallos (caída, se rindió, reintento por OOM)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Échecs (plantage, abandon, nouvelle tentative OOM)" } } } },
+    "Filter Log" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar registro" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer le journal" } } } },
+    "Filter MCP servers" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar servidores MCP" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer les serveurs MCP" } } } },
+    "Filter by name or source" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar por nombre u origen" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer par nom ou source" } } } },
+    "Filter events" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar eventos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer les événements" } } } },
     "Filter log" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar registro" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer le journal" } } } },
+    "Filter plugins" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar plugins" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer les plugins" } } } },
+    "Filter skills" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtrar skills" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Filtrer les skills" } } } },
+    "Finding processes to free up…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Buscando procesos que cerrar…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Recherche de processus à fermer…" } } } },
     "Folder" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Carpeta" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dossier" } } } },
     "For an output with no volume control of its own, such as an HDMI monitor: Owl Monitor reads the system audio and applies the volume itself. Needs the System Audio Recording permission. Drive it with `owl-monitor volume`." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Para una salida sin control de volumen propio, como un monitor HDMI: Owl Monitor lee el audio del sistema y aplica el volumen por su cuenta. Necesita el permiso de grabación de audio del sistema. Se controla con `owl-monitor volume`." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour une sortie sans réglage de volume propre, comme un moniteur HDMI : Owl Monitor lit l’audio du système et applique le volume lui-même. Nécessite l’autorisation d’enregistrement audio du système. Se pilote avec `owl-monitor volume`." } } } },
+    "Free Memory" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Liberar memoria" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Libérer la mémoire" } } } },
+    "Free Memory…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Liberar memoria…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Libérer la mémoire…" } } } },
+    "Freed about %@ of memory." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Se liberaron unos %@ de memoria." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Environ %@ de mémoire libérés." } } } },
+    "Freed about %@ of memory. %@ kept running." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Se liberaron unos %@ de memoria. %@ sigue en marcha." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Environ %@ de mémoire libérés. %@ est resté en marche." } } } },
+    "GPT quota left" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuota restante de GPT" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quota restant de GPT" } } } },
+    "GPT quota left, not updated lately. Check that Codex is signed in." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuota restante de GPT, sin actualizar hace un rato. Comprueba que Codex tenga la sesión iniciada." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quota restant de GPT, non actualisé récemment. Vérifiez que Codex est connecté." } } } },
     "General" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "General" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Général" } } } },
+    "Global" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Global" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Global" } } } },
+    "Have Claude look at processes, memory or a failed project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Pide a Claude que revise procesos, memoria o un proyecto que falla" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Demandez à Claude d'examiner les processus, la mémoire ou un projet en échec" } } } },
     "Health path" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Ruta de salud" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Chemin de santé" } } } },
     "Heaps in auto mode split the %d GB left after %d GB for macOS: 2 servers get %d GB each, 3 get %d GB. A project that ran out of memory keeps what it needs." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "En modo automático, los heaps se reparten los %d GB que quedan tras reservar %d GB para macOS: 2 servidores reciben %d GB cada uno, 3 reciben %d GB. Un proyecto que ya se quedó sin memoria conserva lo que necesita." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "En mode auto, les heaps se partagent les %d Go restants après %d Go réservés à macOS : 2 serveurs ont %d Go chacun, 3 en ont %d. Un projet déjà à court de mémoire garde ce qu’il lui faut." } } } },
-    "Hide processes" : { "localizations" : {
+    "Heavy Processes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Procesos pesados" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus lourds" } } } },
+    "Hide Charts" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ocultar gráficas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Masquer les graphiques" } } } },
+    "Hide Processes" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Ocultar procesos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Masquer les processus" } } } },
+    "High impact" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Impacto alto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Impact élevé" } } } },
     "History" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Historial" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Historique" } } } },
+    "History…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Historial…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Historique…" } } } },
     "Idle" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Inactivo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Inactif" } } } },
     "Idle means no browser tab connected and no output. Frees its memory; start it again any time." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Inactivo significa sin ninguna pestaña del navegador conectada y sin salida. Libera su memoria; puedes volver a iniciarlo cuando quieras." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Inactif signifie aucun onglet de navigateur connecté et aucune sortie. Libère sa mémoire ; relancez-le quand vous voulez." } } } },
+    "Indefinitely" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Indefinidamente" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indéfiniment" } } } },
+    "Install" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Instalar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Installer" } } } },
     "Install hook" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Instalar hook" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Installer le hook" } } } },
     "Installed" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Instalado" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Installé" } } } },
+    "Installed in ~/.local/bin · version %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Instalado en ~/.local/bin · versión %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Installé dans ~/.local/bin · version %@" } } } },
+    "It takes over from the notch when another display is connected." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sustituye al notch cuando hay otra pantalla conectada." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Elle remplace l'encoche quand un autre écran est connecté." } } } },
+    "Keep Awake" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mantener despierto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Garder éveillé" } } } },
+    "Keep Awake For" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mantener despierto durante" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Garder éveillé pendant" } } } },
+    "Keep Awake is on until %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mantener despierto: activo hasta las %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Garder éveillé : actif jusqu'à %@" } } } },
+    "Keep Awake is on until turned off" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mantener despierto: activo hasta que lo desactives" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Garder éveillé : actif jusqu'à désactivation" } } } },
+    "Keep the Mac from sleeping or dimming its display" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Evita que el Mac entre en reposo o atenúe la pantalla" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Empêche le Mac de se mettre en veille ou d'assombrir l'écran" } } } },
+    "Key" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Clave" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Clé" } } } },
+    "Kill %@ (PID %@)…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Matar %@ (PID %@)…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tuer %@ (PID %@)…" } } } },
+    "Kill Process" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Matar proceso" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tuer le processus" } } } },
+    "Kill Unsupervised Build (PID %@)…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Matar build sin supervisar (PID %@)…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tuer le build non supervisé (PID %@)…" } } } },
+    "Kill “%@”?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Matar «%@»?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tuer « %@ » ?" } } } },
     "Language" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Idioma" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Langue" } } } },
     "Language changes take effect after you reopen Owl Monitor." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El cambio de idioma se aplica al reabrir Owl Monitor." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le changement de langue prend effet après réouverture de Owl Monitor." } } } },
+    "Last error" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Último error" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dernière erreur" } } } },
     "Launching…" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciando…" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrage…" } } } },
+    "Left running unsupervised by %@. Their ports and memory are free again." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Los dejó en marcha sin supervisión: %@. Sus puertos y su memoria vuelven a estar libres." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laissés en marche sans supervision par %@. Leurs ports et leur mémoire sont de nouveau libres." } } } },
+    "Left running when Owl Monitor quit unexpectedly, and supervised again: %@." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Seguían en marcha cuando Owl Monitor se cerró de golpe y vuelven a estar supervisados: %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Restés en marche quand Owl Monitor a quitté inopinément, et de nouveau supervisés : %@." } } } },
+    "Let the Mac sleep again" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Permite de nuevo el reposo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Autorise de nouveau la veille" } } } },
     "Light" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Claro" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Clair" } } } },
+    "Live Scan" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Análisis en vivo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Analyse en direct" } } } },
     "Load average" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Carga promedio" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Charge moyenne" } } } },
+    "Low impact" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Impacto bajo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Impact faible" } } } },
+    "Low memory — starting %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Poca memoria: arrancando %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mémoire faible : démarrage de %@" } } } },
     "Machine under pressure" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Equipo bajo presión" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Machine sous pression" } } } },
     "Match app" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Igual que la app" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Comme l’app" } } } },
+    "Medium impact" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Impacto medio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Impact moyen" } } } },
     "Memory" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Memoria" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mémoire" } } } },
+    "Menu bar" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Barra de menús" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Barre des menus" } } } },
     "Model" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modèle" } } } },
+    "Move %@ to the Trash?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Mover %@ a la papelera?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Placer %@ dans la corbeille ?" } } } },
+    "Move %lld skills to the Trash?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Mover %lld skills a la papelera?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Placer %lld skills dans la corbeille ?" } } } },
+    "Move To" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover a" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déplacer vers" } } } },
+    "Move the selected skills to another project, or make them global" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mueve los skills seleccionados a otro proyecto o hazlos globales" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déplace les skills sélectionnés vers un autre projet ou les rend globaux" } } } },
+    "Move the selected skills to the Trash" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mueve los skills seleccionados a la papelera" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Place les skills sélectionnés dans la corbeille" } } } },
+    "Move to Trash" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover a la papelera" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Placer dans la corbeille" } } } },
+    "Move to Trash…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover a la papelera…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Placer dans la corbeille…" } } } },
     "Never" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Nunca" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Jamais" } } } },
-    "no audio output" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin salida de audio" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "aucune sortie audio" } } } },
-    "No history yet" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay historial" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pas encore d’historique" } } } },
-    "No output" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin salida" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune sortie" } } } },
+    "New Worktree" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Nuevo worktree" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouveau worktree" } } } },
+    "New Worktree…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Nuevo worktree…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouveau worktree…" } } } },
+    "Newer" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Más recientes" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Plus récents" } } } },
+    "Newer events" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Eventos más recientes" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Événements plus récents" } } } },
+    "No Claude or Codex plugins are installed in %@." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay plugins de Claude ni de Codex instalados en %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun plugin Claude ou Codex n’est installé dans %@." } } } },
+    "No Command-Line Tools" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin herramientas de línea de comandos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun outil en ligne de commande" } } } },
+    "No History" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin historial" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun historique" } } } },
+    "No MCP Servers" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin servidores MCP" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun serveur MCP" } } } },
+    "No Plugins" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin plugins" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun plugin" } } } },
+    "No Project Selected" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún proyecto seleccionado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet sélectionné" } } } },
     "No Projects" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin proyectos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet" } } } },
+    "No Skills" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin skills" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun skill" } } } },
+    "No agent configuration in %@ declares an MCP server." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ninguna configuración de agente en %@ declara un servidor MCP." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune configuration d’agent dans %@ ne déclare de serveur MCP." } } } },
+    "No browser tab or output for %@. Freed about %@ of memory." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin pestaña del navegador ni salida durante %@. Se liberaron unos %@ de memoria." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ni onglet ni sortie pendant %@. Environ %@ de mémoire libérés." } } } },
+    "No command-line tools found on your PATH." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se encontraron herramientas de línea de comandos en tu PATH." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun outil en ligne de commande dans votre PATH." } } } },
+    "No data, retrying" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin datos, reintentando" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune donnée, nouvel essai" } } } },
+    "No output" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin salida" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune sortie" } } } },
+    "No output." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin salida." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune sortie." } } } },
     "No project selected — add one with + and pick it in the sidebar." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún proyecto seleccionado — agregá uno con + y elegilo en la barra lateral." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet sélectionné — ajoutez-en un avec + et choisissez-le dans la barre latérale." } } } },
     "No projects yet — add one in the window." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay proyectos — agregá uno en la ventana." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet — ajoutez-en un dans la fenêtre." } } } },
-    "no volume control; turn the software volume on" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin control de volumen; activa el volumen por software" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "pas de réglage de volume ; activez le volume logiciel" } } } },
+    "No skills in %@." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay skills en %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun skill dans %@." } } } },
+    "No variables" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin variables" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune variable" } } } },
+    "None" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ninguno" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune" } } } },
+    "Not a valid web address, so nothing is sent." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No es una dirección web válida, así que no se envía nada." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Adresse web non valide : rien n'est envoyé." } } } },
     "Not installed" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "No instalado" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Non installé" } } } },
+    "Nothing safe to kill automatically." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay nada que se pueda cerrar sin riesgo." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rien à fermer sans risque." } } } },
+    "Nothing to close. The Mac looks healthy." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay nada que cerrar. El Mac está bien." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rien à fermer. Le Mac va bien." } } } },
     "Notifications" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Notificaciones" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Notifications" } } } },
     "Notifications are turned off in macOS" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Las notificaciones están desactivadas en macOS" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les notifications sont désactivées dans macOS" } } } },
-    "Open folder" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir carpeta" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir le dossier" } } } },
-    "Open in browser" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el navegador" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le navigateur" } } } },
-    "Open in Browser" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el navegador" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le navigateur" } } } },
-    "Open in editor" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el editor" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans l’éditeur" } } } },
-    "Open in Editor" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el editor" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans l’éditeur" } } } },
+    "OK" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Aceptar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "OK" } } } },
+    "Observe for" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Observar durante" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Observer pendant" } } } },
+    "Observing This Mac" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Observando este Mac" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Observation de ce Mac" } } } },
+    "Off" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Desactivado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Désactivé" } } } },
+    "Older" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Más antiguos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Plus anciens" } } } },
+    "Older events" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Eventos más antiguos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Événements plus anciens" } } } },
+    "On" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Activado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Activé" } } } },
+    "Only the failures" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Solo los fallos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Seulement les échecs" } } } },
+    "Open Configuration" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir configuración" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir la configuration" } } } },
+    "Open Logs" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir registros" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir les journaux" } } } },
+    "Open Owl Monitor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Owl Monitor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir Owl Monitor" } } } },
     "Open Privacy Settings" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Privacidad y seguridad" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir Confidentialité et sécurité" } } } },
+    "Open SKILL.md" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir SKILL.md" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir SKILL.md" } } } },
+    "Open SKILL.md Files" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir archivos SKILL.md" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir les fichiers SKILL.md" } } } },
     "Open System Settings" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Ajustes del Sistema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir les Réglages Système" } } } },
     "Open Window" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir ventana" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir la fenêtre" } } } },
+    "Open folder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir carpeta" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir le dossier" } } } },
     "Open in" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans" } } } },
+    "Open in %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans %@" } } } },
+    "Open in Browser" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el navegador" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le navigateur" } } } },
+    "Open in Editor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el editor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans l’éditeur" } } } },
+    "Open in Finder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en Finder" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le Finder" } } } },
+    "Open in browser" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el navegador" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans le navigateur" } } } },
+    "Open in editor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el editor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir dans l’éditeur" } } } },
+    "Open localhost:%@ in %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre localhost:%@ en %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre localhost:%@ dans %@" } } } },
+    "Open the project folder in Finder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre la carpeta del proyecto en el Finder" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre le dossier du projet dans le Finder" } } } },
+    "Open the project in %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre el proyecto en %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre le projet dans %@" } } } },
     "Out of memory — retrying" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin memoria — reintentando" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mémoire insuffisante — nouvelle tentative" } } } },
     "Output" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Salida" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sortie" } } } },
-    "Package" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Paquete" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Paquet" } } } },
-    "paused while the Mac sleeps" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "en pausa mientras el Mac duerme" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en pause pendant la veille du Mac" } } } },
-    "permission denied in Privacy & Security" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "permiso denegado en Privacidad y seguridad" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "autorisation refusée dans Confidentialité et sécurité" } } } },
+    "Owl Monitor can't show banners until you allow them in System Settings ▸ Notifications." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Owl Monitor no puede mostrar avisos hasta que los permitas en Ajustes del Sistema ▸ Notificaciones." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Owl Monitor ne peut pas afficher de bannières tant que vous ne les autorisez pas dans Réglages Système ▸ Notifications." } } } },
+    "Owl Monitor didn't start it (PID %@). It ends at once and loses anything unsaved." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No lo arrancó Owl Monitor (PID %@). Termina al instante y pierde lo que no haya guardado." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Owl Monitor ne l'a pas démarré (PID %@). Il s'arrête aussitôt et perd ce qui n'est pas enregistré." } } } },
+    "PID %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "PID %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "PID %@" } } } },
+    "Package manager" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Gestor de paquetes" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Gestionnaire de paquets" } } } },
+    "Paste the instructions into a project's AGENTS.md or CLAUDE.md so its agents use Owl Monitor. `owl-monitor --help` lists every command." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Pega las instrucciones en el AGENTS.md o CLAUDE.md de un proyecto para que sus agentes usen Owl Monitor. `owl-monitor --help` muestra todos los comandos." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Collez les instructions dans le AGENTS.md ou CLAUDE.md d’un projet pour que ses agents utilisent Owl Monitor. `owl-monitor --help` liste toutes les commandes." } } } },
+    "Pick a project in the sidebar." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Elige un proyecto en la barra lateral." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Choisissez un projet dans la barre latérale." } } } },
+    "Points to another copy: %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Apunta a otra copia: %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pointe vers une autre copie : %@" } } } },
     "Port" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Puerto" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Port" } } } },
+    "Port the server is bound to" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Puerto que usa el servidor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Port utilisé par le serveur" } } } },
     "Preview Production Build" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Previsualizar la compilación de producción" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Prévisualiser le build de production" } } } },
-    "Project removed" : { "localizations" : {
+    "Preview · %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Preview · %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Preview · %@" } } } },
+    "Process" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Proceso" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus" } } } },
+    "Processes" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Procesos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Processus" } } } },
+    "Project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Proyecto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Projet" } } } },
+    "Project Removed" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Proyecto eliminado" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Projet supprimé" } } } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Projet retiré" } } } },
+    "Project status" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de los proyectos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "État des projets" } } } },
     "Projects" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Proyectos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Projets" } } } },
+    "Quit Owl Monitor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Salir de Owl Monitor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quitter Owl Monitor" } } } },
+    "Quota in the Menu Bar" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuota en la barra de menús" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Quota dans la barre des menus" } } } },
+    "Re-analyze" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volver a analizar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réanalyser" } } } },
+    "Reading the command…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Leyendo el comando…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lecture de la commande…" } } } },
     "Recent" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Recientes" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Récents" } } } },
+    "Recovered %lld servers" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Recovered %lld server" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Recovered %lld servers" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Se recuperó %lld servidor" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Se recuperaron %lld servidores" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveur récupéré" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveurs récupérés" } } } } } } },
     "Recovery (recycled, revived, recovered)" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Recuperación (reciclado, revivido, recuperado)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Récupération (recyclé, relancé, rétabli)" } } } },
@@ -338,27 +956,70 @@
     "Refresh" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Actualizar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Actualiser" } } } },
+    "Refresh (⌘R)" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Actualizar (⌘R)" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Actualiser (⌘R)" } } } },
+    "Reload the event history" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Vuelve a cargar el historial" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Recharge l'historique" } } } },
     "Remove" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer" } } } },
-    "Remove project" : { "localizations" : {
+    "Remove Project" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar proyecto" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer le projet" } } } },
+    "Remove Variable" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar variable" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer la variable" } } } },
+    "Remove the selected variables" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Elimina las variables seleccionadas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprime les variables sélectionnées" } } } },
+    "Reopened %lld servers" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Reopened %lld server" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Reopened %lld servers" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Se reabrió %lld servidor" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Se reabrieron %lld servidores" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveur rouvert" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveurs rouverts" } } } } } } },
+    "Replace with Link" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Reemplazar por un enlace" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Remplacer par un lien" } } } },
+    "Resize process list" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar la altura de la lista de procesos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Redimensionner la liste des processus" } } } },
     "Restart" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Reiniciar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Redémarrer" } } } },
-    "Reveal in Finder" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar en el Finder" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher dans le Finder" } } } },
+    "Route dev servers through Owl Monitor" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Pasar los servidores de desarrollo por Owl Monitor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Faire passer les serveurs de dev par Owl Monitor" } } } },
     "Route dev servers through the app" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Enrutar los servidores de desarrollo por la app" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Acheminer les serveurs de dev via l’app" } } } },
     "Running" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "En ejecución" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "En cours" } } } },
+    "Running for" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "En marcha desde hace" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "En marche depuis" } } } },
+    "Running when Owl Monitor quit: %@." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Estaban en marcha al cerrar Owl Monitor: %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "En marche à la fermeture d'Owl Monitor : %@." } } } },
+    "Scope" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ámbito" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Portée" } } } },
+    "Select to start reading" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Selecciónalo para empezar a leer" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sélectionnez pour lancer la lecture" } } } },
     "Server" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Servidor" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Serveur" } } } },
+    "Server failed" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor falló" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Échec du serveur" } } } },
+    "Server: %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Servidor: %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Serveur : %@" } } } },
+    "Servers" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Servidores" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Serveurs" } } } },
     "Serving" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sirviendo" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "En service" } } } },
@@ -371,9 +1032,54 @@
     "Share RAM between servers" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Repartir la RAM entre servidores" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager la RAM entre les serveurs" } } } },
-    "Show processes" : { "localizations" : {
+    "Show %@ Error" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar error de %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher l'erreur de %@" } } } },
+    "Show CPU and memory as a share of the whole machine, instead of CPU per core and memory in GB" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Muestra la CPU y la memoria como parte de todo el equipo, en vez de CPU por núcleo y memoria en GB" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Affiche le CPU et la mémoire en part de toute la machine, au lieu du CPU par cœur et de la mémoire en Go" } } } },
+    "Show Charts" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar gráficas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher les graphiques" } } } },
+    "Show Claude quota in the menu bar" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Muestra la cuota de Claude en la barra de menús" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Affiche le quota de Claude dans la barre des menus" } } } },
+    "Show GPT quota in the menu bar" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Muestra la cuota de GPT en la barra de menús" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Affiche le quota de GPT dans la barre des menus" } } } },
+    "Show History" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar historial" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher l'historique" } } } },
+    "Show Processes" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar procesos" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher les processus" } } } },
+    "Show Project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar proyecto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher le projet" } } } },
+    "Show in Finder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar en Finder" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher dans le Finder" } } } },
+    "Show status beside the notch" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar el estado junto al notch" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher l'état à côté de l'encoche" } } } },
+    "Show the menu-bar item with an external display" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar el icono de la barra de menús con una pantalla externa" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher l'icône de la barre des menus avec un écran externe" } } } },
+    "Show the tools available everywhere, or in one project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Muestra las herramientas disponibles en todas partes o en un proyecto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Affiche les outils disponibles partout ou dans un projet" } } } },
+    "Show timeline charts" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar gráficas temporales" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher les graphiques temporels" } } } },
+    "Signed out" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sesión cerrada" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déconnecté" } } } },
+    "Skills every project sees" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Skills que ven todos los proyectos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Skills visibles dans tous les projets" } } } },
+    "Skills in this project" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Skills de este proyecto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Skills de ce projet" } } } },
     "Software volume" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen por software" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume logiciel" } } } },
@@ -383,65 +1089,285 @@
     "Start" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer" } } } },
+    "Start %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Arrancar %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer %@" } } } },
+    "Start Server" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Arrancar servidor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer le serveur" } } } },
+    "Start the dev server, wait until it answers" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Arranca el servidor y espera a que responda" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lance le serveur et attend qu’il réponde" } } } },
     "Starting" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciando" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrage" } } } },
     "Stop" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter" } } } },
+    "Stop %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter %@" } } } },
     "Stop %lld Other Servers" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener los otros %lld servidores" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter les %lld autres serveurs" } } } },
     "Stop 1 Other Server" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener el otro servidor" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter l’autre serveur" } } } },
-    "Stop idle servers" : { "localizations" : {
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener servidores inactivos" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter les serveurs inactifs" } } } },
+    "Stop Analysis" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener análisis" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter l'analyse" } } } },
+    "Stop Build" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener build" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter le build" } } } },
+    "Stop Claude Shell (PID %@)…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener shell de Claude (PID %@)…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter le shell de Claude (PID %@)…" } } } },
+    "Stop Dev Server" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener servidor de desarrollo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter le serveur de dev" } } } },
     "Stop Other Servers" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener los demás servidores" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter les autres serveurs" } } } },
+    "Stop Server" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener servidor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter le serveur" } } } },
+    "Stop Shell" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener shell" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter le shell" } } } },
+    "Stop analysis" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener el análisis" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter l'analyse" } } } },
+    "Stop idle servers" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener servidores inactivos" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter les serveurs inactifs" } } } },
+    "Stop this shell" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detiene este shell" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrête ce shell" } } } },
+    "Stop “%@”?" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Detener «%@»?" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter « %@ » ?" } } } },
     "Stopped" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Detenido" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêté" } } } },
+    "Stopped %lld servers" : { "localizations" : {
+      "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Stopped %lld server" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Stopped %lld servers" } } } } },
+      "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "Se detuvo %lld servidor" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "Se detuvieron %lld servidores" } } } } },
+      "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveur arrêté" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld serveurs arrêtés" } } } } } } },
+    "Stopped idle %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ detenido por inactividad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ arrêté pour inactivité" } } } },
+    "Stopped the idle preview of %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Preview de %@ detenida por inactividad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Preview de %@ arrêtée pour inactivité" } } } },
+    "Stop…" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener…" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter…" } } } },
     "Swap" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Swap" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Swap" } } } },
+    "Swap %lld%% full" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Swap al %lld%%" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Swap plein à %lld%%" } } } },
+    "Switches between the Claude and GPT quota" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambia entre la cuota de Claude y la de GPT" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Bascule entre le quota de Claude et celui de GPT" } } } },
     "System" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sistema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Système" } } } },
-    "System default" : { "localizations" : {
+    "System Default" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Predeterminado del sistema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Par défaut du système" } } } },
+    "System Pressure" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Presión del sistema" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pression du système" } } } },
     "System pressure (stuck, orphans, recovered)" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Presión del sistema (bloqueo, huérfanos, recuperado)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pression système (blocage, orphelins, rétabli)" } } } },
     "System pressure cleared" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Presión del sistema resuelta" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pression système résorbée" } } } },
+    "System under pressure" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sistema bajo presión" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Système sous pression" } } } },
+    "System under pressure — suggested processes to free up" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sistema bajo presión: procesos que conviene cerrar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Système sous pression : processus à fermer" } } } },
+    "Takes the project off the list and stops what it's running. Nothing is deleted from disk, and Edit ▸ Undo brings it back." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Quita el proyecto de la lista y detiene lo que tenga en marcha. No se borra nada del disco, y Edición ▸ Deshacer lo recupera." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Retire le projet de la liste et arrête ce qu'il exécute. Rien n'est supprimé du disque, et Édition ▸ Annuler le rétablit." } } } },
     "Terminal" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Terminal" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Terminal" } } } },
+    "The %@ command-line tool isn't installed" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "La herramienta de línea de comandos de %@ no está instalada" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "L'outil en ligne de commande %@ n'est pas installé" } } } },
+    "The %@ session expired. To sign in again, run `%@` in a terminal." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "La sesión de %@ caducó. Para volver a entrar, ejecuta `%@` en un terminal." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "La session %@ a expiré. Pour vous reconnecter, lancez `%@` dans un terminal." } } } },
+    "The Mac is leaning on swap. Close idle projects or heavy apps before starting more servers, or it may start to stutter." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El Mac está tirando de swap. Cierra proyectos parados o apps pesadas antes de arrancar más servidores, o puede empezar a ir a tirones." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le Mac s'appuie sur le swap. Fermez les projets inactifs ou les apps lourdes avant de démarrer d'autres serveurs, sinon il risque de ralentir." } } } },
+    "The Mac won't sleep or dim its display" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El Mac no entrará en reposo ni atenuará la pantalla" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le Mac ne se mettra pas en veille et n'assombrira pas l'écran" } } } },
+    "The last build took %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El último build tardó %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le dernier build a pris %@" } } } },
     "The machine is no longer under pressure." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El equipo ya no está bajo presión." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "La machine n’est plus sous pression." } } } },
     "The machine is stuck." : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El equipo está bloqueado." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "La machine est bloquée." } } } },
+    "The project to diagnose" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El proyecto que se va a diagnosticar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le projet à diagnostiquer" } } } },
+    "The whole output of the last build" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Toda la salida del último build" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Toute la sortie du dernier build" } } } },
     "Theme" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Tema" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Thème" } } } },
+    "This project has no executables in node_modules/.bin, .venv/bin or bin." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Este proyecto no tiene ejecutables en node_modules/.bin, .venv/bin ni bin." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce projet n’a pas d’exécutables dans node_modules/.bin, .venv/bin ou bin." } } } },
+    "Turn Off" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Desactivar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Désactiver" } } } },
+    "Turn Off Keep Awake" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Desactivar Mantener despierto" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Désactiver Garder éveillé" } } } },
+    "URL" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "URL" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "URL" } } } },
+    "Uncommitted vs HEAD: +%lld / -%lld lines" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin commit respecto a HEAD: +%lld / -%lld líneas" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Non validé par rapport à HEAD : +%lld / -%lld lignes" } } } },
+    "Uninstall" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Desinstalar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Désinstaller" } } } },
     "Uninstall hook" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Desinstalar hook" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Désinstaller le hook" } } } },
     "Unresponsive" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin respuesta" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ne répond pas" } } } },
+    "Unsupervised build detected" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Build sin supervisar detectado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Build non supervisé détecté" } } } },
+    "Unsupervised dev server detected" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Servidor de desarrollo sin supervisar detectado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Serveur de dev non supervisé détecté" } } } },
+    "Until turned off" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Hasta que lo desactives" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Jusqu'à désactivation" } } } },
+    "Uptime" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Tiempo en marcha" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Durée de fonctionnement" } } } },
+    "Used by the dev server, preview, build and worker the next time each one starts. Owl Monitor's own PORT and NODE_OPTIONS win over a variable with the same name." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Las usan el servidor de desarrollo, la preview, el build y el worker la próxima vez que arranque cada uno. PORT y NODE_OPTIONS de Owl Monitor tienen prioridad sobre una variable con el mismo nombre." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Utilisées par le serveur de dev, la preview, le build et le worker à leur prochain démarrage. PORT et NODE_OPTIONS d'Owl Monitor l'emportent sur une variable du même nom." } } } },
     "Used for" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Se usa para" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Utilisé pour" } } } },
+    "Value" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Valor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Valeur" } } } },
+    "Version %@" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Versión %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Version %@" } } } },
+    "Volume" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume" } } } },
+    "Volume %lld%%" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen al %lld%%" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume à %lld%%" } } } },
+    "Volume muted" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Volumen silenciado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Volume coupé" } } } },
+    "Waiting for a reading" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Esperando una lectura" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "En attente d'une mesure" } } } },
+    "Watches this Mac for a few minutes, then Claude reports what every process is, who it belongs to, and any errors. It changes nothing." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Observa este Mac unos minutos y después Claude informa de qué es cada proceso, de quién es y qué errores hay. No cambia nada." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Observe ce Mac quelques minutes, puis Claude indique ce qu'est chaque processus, à qui il appartient et les erreurs. Il ne modifie rien." } } } },
+    "Watching processes, activity and Owl Monitor's own errors." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Vigila los procesos, la actividad y los errores del propio Owl Monitor." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Surveille les processus, l'activité et les erreurs d'Owl Monitor." } } } },
+    "Webhook" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Webhook" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Webhook" } } } },
+    "What Owl Monitor did and why — every start, stop and restart with its cause — and its errors, the newest %lld of each. Agents read them with `owl-monitor activity` and `owl-monitor errors`." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Qué hizo Owl Monitor y por qué —cada arranque, parada y reinicio con su causa— y sus errores, los %lld más recientes de cada uno. Los agentes los leen con `owl-monitor activity` y `owl-monitor errors`." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce qu’a fait Owl Monitor et pourquoi — chaque démarrage, arrêt et redémarrage avec sa cause — et ses erreurs, les %lld plus récentes de chaque. Les agents les lisent avec `owl-monitor activity` et `owl-monitor errors`." } } } },
+    "What Owl Monitor did, and why" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Qué hizo Owl Monitor y por qué" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce qu’a fait Owl Monitor, et pourquoi" } } } },
+    "What agents run" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Lo que ejecutan los agentes" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce que lancent les agents" } } } },
+    "Worktree" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Worktree" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Worktree" } } } },
+    "Worktrees" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Worktrees" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Worktrees" } } } },
+    "Your running projects and the AI quota, while the built-in display is the only one." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Los proyectos en marcha y la cuota de IA, cuando la pantalla integrada es la única." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les projets en marche et le quota d'IA, quand l'écran intégré est le seul." } } } },
+    "`~/.local/bin` isn't on your PATH. Add it so terminals find `owl-monitor`." : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "`~/.local/bin` no está en tu PATH. Añádelo para que las terminales encuentren `owl-monitor`." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "`~/.local/bin` n’est pas dans votre PATH. Ajoutez-le pour que les terminaux trouvent `owl-monitor`." } } } },
+    "answer the macOS permission prompt" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "responde al aviso de permiso de macOS" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "répondez à la demande d’autorisation de macOS" } } } },
+    "build" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "build" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "build" } } } },
+    "build, not supervised" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "build, sin supervisar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "build, non supervisé" } } } },
+    "can't check the audio permission" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "no se puede comprobar el permiso de audio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "impossible de vérifier l’autorisation audio" } } } },
+    "dev server, not supervised" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "servidor de desarrollo, sin supervisar" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "serveur de dev, non supervisé" } } } },
+    "editor extension" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "extensión del editor" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "extension de l'éditeur" } } } },
+    "no audio output" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin salida de audio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "aucune sortie audio" } } } },
+    "no volume control; turn the software volume on" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "sin control de volumen; activa el volumen por software" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "pas de réglage de volume ; activez le volume logiciel" } } } },
+    "paused while the Mac sleeps" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "en pausa mientras el Mac duerme" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en pause pendant la veille du Mac" } } } },
+    "permission denied in Privacy & Security" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "permiso denegado en Privacidad y seguridad" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "autorisation refusée dans Confidentialité et sécurité" } } } },
+    "supervised" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "supervisado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "supervisé" } } } },
+    "supervised dev server" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "servidor de desarrollo supervisado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "serveur de dev supervisé" } } } },
+    "supervised preview" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "preview supervisada" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "preview supervisée" } } } },
+    "supervised worker" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "worker supervisado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "worker supervisé" } } } },
+    "the default browser" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "el navegador predeterminado" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "le navigateur par défaut" } } } },
     "waiting for the System Audio Recording permission" : { "localizations" : {
       "es" : { "stringUnit" : { "state" : "translated", "value" : "esperando el permiso de grabación de audio del sistema" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en attente de l’autorisation d’enregistrement audio du système" } } } }
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "en attente de l’autorisation d’enregistrement audio du système" } } } },
+    "your home folder" : { "localizations" : {
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "tu carpeta de inicio" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "votre dossier de départ" } } } }
   }
 }

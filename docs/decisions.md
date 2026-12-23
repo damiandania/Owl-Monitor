@@ -61,6 +61,28 @@ with the decisions of PRs #3–#5.
 - **2026-10-13 — The pressure alert follows live state.** `systemUnderPressure` = stuck, or (during a build)
   suggestions exist. An in-flight Claude evaluation or leftover suggestions no longer count; the refinement has
   a 90 s timeout and its answer is dropped if no longer wanted.
+- **2026-12-23 — A design guide, from Apple's HIG.** `docs/DESIGN.md` turns the current Human Interface
+  Guidelines (read on developer.apple.com, summarised in our own words with links) into rules per
+  component and a review checklist; AGENTS.md makes every UI change follow it. Its **Open:** lines are
+  the known gaps in today's views. AI Tools is the reference list: selection, context menu,
+  double-click, Delete, `+`/`−` below, Trash instead of a confirmation, nothing in the Settings toolbar.
+- **2026-12-23 — The app's own log is saved, capped at 1000 records, with causes.** Diagnosing the build
+  that restarted every server took reading the code: the "paused N servers" line existed only in
+  memory, the server logs had no times, and nothing said who stopped what. `AppLog` now writes every
+  record to `activity.jsonl` and errors also to `errors.jsonl`, so routine records can't push an error
+  out. Each file keeps its newest 1000 (`ActivityLog.limit`); past that it is rewritten atomically, so
+  the CLI never reads half a file. Every start and stop takes a `cause`, and the CLI sends its caller
+  (`CLAUDECODE` → "Claude Code", else the first ancestor that isn't a shell, plus the folder). Routine
+  chatter (the volume engine pausing for silence, a build's free-RAM note) stays in memory only
+  (`AppLog.trace`), so it doesn't spend the 1000. Only the app bundle writes: the test binaries that
+  compile `AppLog` keep records in memory. No usage statistics, no per-request logging.
+- **2026-12-22 — On a roomy Mac a build pauses the other servers only at critical pressure.** On a 24 GB Mac
+  with four servers, the free-RAM estimate (total − active − wired − compressed below the build's heap + 2 GB)
+  held on every build: macOS keeps RAM in use and a heap is a ceiling, not what the build takes. Each build
+  then stopped and restarted every other project's server, dropping their tabs (seen 4 times in 6 minutes
+  while two projects were building). `MemoryGuard.shouldPauseServersForBuild` now pauses under 16 GB, or at
+  `kern.memorystatus_vm_pressure_level` 4 (critical), when the kernel would kill something itself. Warning
+  (2) no longer counts. Supersedes the 2026-12-10 rule below.
 - **2026-12-10 — A build pauses the other servers only when RAM is short.** Pausing every dev server for a build,
   and holding every other launch back while any build ran, was right on the 8 GB Mac. There, a build next to a
   multi-GB server was SIGKILLed by the kernel before V8 raised a clean OOM. On a 24 GB M6 it just interrupted work.
@@ -96,7 +118,9 @@ with the decisions of PRs #3–#5.
   Awake, Window ▸ Doctor…/History…). The window title is the selected project, the subtitle its state.
   Meters are `Gauge`, the process list a sortable `Table`, empty states `ContentUnavailableView`, timers
   `Text(timerInterval:)` / `ProgressView(timerInterval:)` instead of 0.5–1 s `TimelineView`s, and fonts
-  are text styles. The menu-bar panel keeps inline buttons, never a `Menu` (see 2026-12-16 below).
+  are text styles. Keep Awake went back to the round cup with the orange countdown ring and no menu arrow on
+  2026-12-23: Damián's choice, since the native pull-down's filled cup didn't show that it was on.
+  The menu-bar panel keeps inline buttons, never a `Menu` (see 2026-12-16 below).
 - **2026-10-13 — The tab strip's scrollers are forced off through KVO on the `NSScrollView`.** Superseded
   2026-12-22: `.scrollIndicators(.never)` hides them, even with a mouse connected.
   `.scrollIndicators(.hidden)` is ignored on macOS with a mouse attached, and SwiftUI re-applies its own

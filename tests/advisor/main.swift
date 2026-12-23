@@ -88,6 +88,17 @@ check(!ResourceAdvisor.looksLikeDevServer(argv: "/Applications/Visual Studio Cod
 check(!ResourceAdvisor.looksLikeDevServer(argv: "/Applications/Google Chrome.app/… Google Chrome Helper --type=renderer"),
       "orphan: does NOT match a Chrome renderer")
 check(!ResourceAdvisor.looksLikeDevServer(argv: "yes"), "orphan: does NOT match a bare command")
+// A test runner whose name only starts like a framework binary is not a server (`.bin/vite` ⊂ `.bin/vitest`).
+check(!ResourceAdvisor.looksLikeDevServer(argv: "/bin/sh /Users/d/proj/node_modules/.bin/vitest run"),
+      "orphan: does NOT match pnpm's vitest shim (vitest ≠ vite)")
+check(!ResourceAdvisor.looksLikeDevServer(argv: "node /Users/d/proj/node_modules/.bin/vitest"),
+      "orphan: does NOT match vitest in watch mode")
+check(!ResourceAdvisor.looksLikeDevServer(argv: "node /x/node_modules/.bin/next-sitemap"),
+      "orphan: does NOT match a next-* tool")
+check(ResourceAdvisor.looksLikeDevServer(argv: "node /x/node_modules/.bin/vite --port 5173"),
+      "orphan: still matches a bare vite dev server")
+check(ResourceAdvisor.looksLikeDevServer(argv: "node /x/node_modules/.bin/astro"),
+      "orphan: still matches a binary at the end of argv")
 
 // A build/prepare/lint invocation matches a framework's bare binary-path pattern too (e.g.
 // `.bin/nuxt`), but it's a one-shot step, not a server — must NOT be mislabeled as one (it would

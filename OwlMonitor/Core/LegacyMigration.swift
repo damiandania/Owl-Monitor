@@ -75,7 +75,7 @@ enum LegacyMigration {
                 try fm.moveItem(at: from, to: to)
                 moved += 1
             } catch {
-                AppLog.shared.event("Rename migration: could not move \(name) — "
+                AppLog.shared.warning("Rename migration: could not move \(name) — "
                     + "\(error.localizedDescription)")
             }
         }
@@ -129,7 +129,7 @@ enum LegacyMigration {
             AppLog.shared.event("Rename migration: installed owl-monitor and retired "
                 + "~/.local/bin/\(oldCLIName)")
         } catch {
-            AppLog.shared.event("Rename migration: could not swap the \(oldCLIName) CLI, leaving it in "
+            AppLog.shared.warning("Rename migration: could not swap the \(oldCLIName) CLI, leaving it in "
                 + "place — \(error.localizedDescription)")
         }
     }
@@ -161,7 +161,7 @@ enum LegacyMigration {
             ClaudeHookInstaller.removeRetiredScripts()
             AppLog.shared.event("Rename migration: reinstalled the Claude Code hook under the new name")
         } catch {
-            AppLog.shared.event("Rename migration: could not reinstall the Claude Code hook — "
+            AppLog.shared.warning("Rename migration: could not reinstall the Claude Code hook — "
                 + "\(error.localizedDescription)")
         }
     }

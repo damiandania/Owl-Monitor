@@ -24,6 +24,13 @@ USAGE:
   owl-monitor remove [path]         Stop and forget the project (aliases: rm, forget)
   owl-monitor logs [path] [-f]      Print (or follow with -f) that project's log (default: cwd)
   owl-monitor logs [path] --build   Print the WHOLE last build's output (the full error, not the tail)
+  owl-monitor activity [path] [-n N] [--json] [-f]   What Owl Monitor did and WHY, newest last: every server
+                                    start / stop / restart with its cause (a build that paused it, idle, hung,
+                                    a crash, which CLI caller), builds, memory decisions, orphans it closed,
+                                    errors. A path keeps that project's. -n: how many (default 50, 0 = all
+                                    kept). -f: keep printing new ones. Works with the app closed. Alias: events
+  owl-monitor errors [path] [-n N] [--json] [-f]     Only the errors (crashes, failed builds, spawn failures,
+                                    unreadable files), kept apart so routine activity never pushes them out
   owl-monitor awake [status] [--json]   Keep-awake (the toolbar cup): is it on, until when
   owl-monitor awake add <minutes>   Add time (off -> on for that long; on -> extends; 1-1440)
   owl-monitor awake off             Let the Mac sleep again
@@ -51,7 +58,12 @@ current directory and are resolved to absolute. The Owl Monitor app hosts the hu
 If a build is in progress (this project's OR another's), `up`/`preview` do NOT interrupt it: they
 WAIT, keep listening, and start the server automatically once every build finishes — no --wait
 needed. `--wait` additionally blocks until the server answers HTTP and prints its URL.
-`status --json` includes `building`/`buildElapsed`/`buildETA` so an agent can coordinate.
+`status --json` includes `building`/`buildElapsed`/`buildETA` so an agent can coordinate, and
+`lastChange` (when and why the server last started or stopped).
+
+A server that stopped or restarted without you asking: `owl-monitor activity <path>` says what did it.
+The app keeps the last 1000 records of each log in ~/Library/Application Support/OwlMonitor/
+(activity.jsonl, errors.jsonl); every command you run here is recorded with who ran it and from where.
 """
 
 let (args, noLaunch) = DMParse.extractNoLaunch(Array(CommandLine.arguments.dropFirst()))
@@ -69,10 +81,43 @@ func singlePath(_ a: DMArgs) -> String {
     return FileManager.default.currentDirectoryPath
 }
 
-func roundtrip(_ req: IPCRequest) -> [IPCMessage]? {
+/// The name and parent of a process, from the kernel (`ps` without spawning it).
+func kernelProcess(_ pid: pid_t) -> (name: String, parent: pid_t)? {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+    let name = withUnsafeBytes(of: info.kp_proc.p_comm) { raw in
+        String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+    }
+    return (name, info.kp_eproc.e_ppid)
+}
+
+/// Who runs this command, for the app's activity log: "Claude Code in ~/Dev/Portfolio", or else the
+/// first ancestor that isn't a shell ("Terminal in ~/x", "Stream Dock in /").
+let callerDescription: String = {
+    var who: String? = ProcessInfo.processInfo.environment["CLAUDECODE"] == "1" ? "Claude Code" : nil
+    if who == nil {
+        let shells: Set<String> = ["zsh", "bash", "sh", "fish", "dash", "login", "env", "sudo", "nohup", "timeout", "xargs"]
+        var pid = getppid()
+        for _ in 0..<8 where pid > 1 {
+            guard let p = kernelProcess(pid) else { break }
+            if !shells.contains(p.name), !p.name.hasPrefix("-") { who = p.name; break }
+            pid = p.parent
+        }
+    }
+    let cwd = FileManager.default.currentDirectoryPath
+    let home = NSHomeDirectory()
+    let place = cwd == home || cwd.hasPrefix(home + "/") ? "~" + cwd.dropFirst(home.count) : cwd
+    return "\(who ?? "a terminal") in \(place)"
+}()
+
+func roundtrip(_ request: IPCRequest) -> [IPCMessage]? {
     let fd = dm_ipc_connect(IPCSocket.path)
     guard fd >= 0 else { return nil }
     defer { close(fd) }
+    var req = request
+    req.caller = callerDescription
     guard var data = try? JSONEncoder().encode(req) else { return nil }
     data.append(0x0A)
     data.withUnsafeBytes { raw in if let b = raw.baseAddress { _ = write(fd, b, raw.count) } }
@@ -364,6 +409,50 @@ case "logs":
         print(text)
     } else {
         print("(no log yet — launch a server first)")
+    }
+
+case "activity", "events", "errors":
+    // Read straight from the files the app writes, so it answers with the app closed too.
+    let a = DMParse.parse(rest, boolFlags: ["--json", "--errors", "-f", "--follow"], allowGB: false,
+                          intFlags: ["-n", "--limit"])
+    if let e = a.error { die(e) }
+    if a.positionals.count > 1 { die("too many arguments: \(a.positionals.joined(separator: " "))") }
+    let onlyErrors = cmd == "errors" || a.flags.contains("--errors")
+    let json = a.flags.contains("--json")
+    let follow = a.flags.contains("-f") || a.flags.contains("--follow")
+    let folder = a.positionals.first.map { DMParse.absolutePath($0) }
+    let count = a.ints["-n"] ?? a.ints["--limit"] ?? 50
+    let url = onlyErrors ? ActivityLog.errorsURL : ActivityLog.activityURL
+    func relevant(_ all: [ActivityRecord]) -> [ActivityRecord] {
+        guard let folder else { return all }
+        return all.filter { $0.concerns(folder: folder) }
+    }
+    let lineEncoder = JSONEncoder()
+    lineEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    func emit(_ records: [ActivityRecord]) {
+        for r in records {
+            if json, let data = try? lineEncoder.encode(r), let line = String(data: data, encoding: .utf8) { print(line) }
+            else if !json { print(ActivityLog.text(r)) }
+        }
+        fflush(stdout)
+    }
+    var shown = relevant(ActivityLog.read(url))
+    if count > 0 { shown = ActivityLog.newest(shown, count: count) }
+    if json && !follow {
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        if let data = try? enc.encode(shown), let text = String(data: data, encoding: .utf8) { print(text) } else { print("[]") }
+    } else if shown.isEmpty && !follow {
+        print(onlyErrors ? "(no errors recorded)" : "(no activity recorded yet)")
+    } else {
+        emit(shown)
+    }
+    guard follow else { break }
+    // -f: print what arrives, by time (each record carries milliseconds), until interrupted.
+    var last = shown.last?.date ?? relevant(ActivityLog.read(url)).last?.date ?? .distantPast
+    while true {
+        usleep(1_000_000)
+        let fresh = relevant(ActivityLog.read(url)).filter { $0.date > last }
+        if let newest = fresh.last { emit(fresh); last = newest.date }
     }
 
 case "version", "--version", "-v":

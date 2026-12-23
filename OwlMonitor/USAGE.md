@@ -16,6 +16,8 @@ can drive it with the `owl-monitor` CLI instead of running the dev server direct
 | `owl-monitor remove [path]` | Stop the server and **forget** the project (removes it from `projects.json`). Aliases: `rm`, `forget`. |
 | `owl-monitor logs [path] [-f]` | Print, or follow with `-f`, **that project's own** dev-server log (default: cwd). One log file per project. |
 | `owl-monitor logs [path] --build` | Print the **whole** output of the last build for that project — the full error, not the tail `owl-monitor build` shows. |
+| `owl-monitor activity [path] [-n N] [--json] [-f]` | **What Owl Monitor did and why**, newest last: every server start / stop / restart with its **cause** (a build that paused it for RAM, idle auto-stop, hung → restarted, a crash auto-restart, a notification, or which CLI caller — "owl-monitor up — Claude Code in ~/Dev/X"), builds and their result, memory decisions, orphans it closed, errors. A path keeps that project's records. `-n` how many (default 50, `0` = all kept), `--json` machine-readable, `-f` keep printing new ones. Reads the files directly, so it works with the app closed. Alias: `events`. |
+| `owl-monitor errors [path] [-n N] [--json] [-f]` | Only the errors: crashes it gave up on, failed builds (with the log path), spawn failures, unreadable files. Kept in a file of their own so routine activity never pushes them out. |
 | `owl-monitor version` | Print the version (aliases: `-v`, `--version`). |
 | `owl-monitor docs` | Print help (aliases: `--help`, `-h`). |
 
@@ -41,6 +43,10 @@ When a server fails, `status --json` carries the cause so you can self-correct:
 - `state` — e.g. `Failed: out of memory — relaunch with more heap (e.g. owl-monitor up --gb 8)`
 - `exitCode` — the last process exit code
 - `lastError` — a human-readable cause with a remedy when known (OOM is detected and the heap fix is suggested)
+- `lastChange` — when and why the server last started or stopped, e.g. `stopped 2026-12-23 10:14:05 — the build of Portfolio paused it for RAM`
+
+A server that **stopped or restarted without you asking** has its reason in the activity log:
+`owl-monitor activity <path>` (and `owl-monitor errors` for failures only). Don't guess from timing.
 
 For a **build** failure the server fields don't carry the compiler error — the build tail is printed by
 `owl-monitor build`, and the complete output (real error header included, not just the tail) is at
@@ -151,6 +157,15 @@ Builds get their **own** file too (`<name>-<id>.build.log`, rewritten fresh each
 slice, so a big tool dump (e.g. a Rollup `watchFiles` object) can push the real message off the top.
 `owl-monitor logs [path] --build` prints the whole thing.
 
+Every start, stop, exit, crash and health line in a server's log carries the time (`[10:14:05] stop:
+SIGTERM → kill tree 123 — the build of Portfolio paused it for RAM`), and each run's header its date
+and cause, so a log can be matched against the activity log and the other projects' logs.
+
+Owl Monitor's **own** log — what it did and why — is `activity.jsonl` next to them, and its errors
+also go to `errors.jsonl`. Each keeps its newest **1000** records (one JSON object per line: `date`,
+`level` info / warning / error, `message`, `project`, `path`, `cause`). Read them with `owl-monitor
+activity` / `owl-monitor errors`.
+
 ## For Claude Code / agents in other terminals
 
 Route dev servers and JS builds through the app instead of running them directly:
@@ -159,7 +174,9 @@ Route dev servers and JS builds through the app instead of running them directly
 owl-monitor up --wait     # instead of `npm run dev` / `pnpm dev` / `nuxt dev` — blocks, prints the URL
 owl-monitor build         # instead of `npm run build` (runs alongside the server); ✅/❌ + non-zero on failure
 owl-monitor logs --build  # after a ❌ build: the WHOLE error, not just the printed tail
-owl-monitor status --json # ready/url/pid/exitCode/lastError per project (parseable)
+owl-monitor status --json # ready/url/pid/exitCode/lastError/lastChange per project (parseable)
+owl-monitor activity .    # why this project's server stopped / restarted, its builds, its errors
+owl-monitor errors        # every recorded failure, all projects
 ```
 
 so Owl Monitor supervises each one — auto-recycle on hang, auto-revive on crash, live resource

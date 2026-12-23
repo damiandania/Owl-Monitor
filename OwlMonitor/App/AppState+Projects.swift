@@ -77,10 +77,30 @@ extension AppState {
         if changed { persist() }
     }
 
-    func removeProject(_ id: Project.ID) {
-        sessions[id]?.stop(); sessions[id] = nil
-        builds[id]?.stop(); builds[id] = nil
-        workers[id]?.stop(); workers[id] = nil
+    /// Stops everything the project is running and takes it off the list; nothing on disk is deleted.
+    /// With an `undoManager` (every removal from a window) it can be undone: the project returns to its
+    /// place with its settings, and the server or preview that was up starts again.
+    func removeProject(_ id: Project.ID, cause: String = "from Owl Monitor", undoManager: UndoManager? = nil) {
+        if let undoManager, let index = projects.firstIndex(where: { $0.id == id }) {
+            let removed = projects[index]
+            let hadServer = sessions[id]?.state.isActive == true
+            let hadPreview = previews[id]?.state.isActive == true
+            undoManager.registerUndo(withTarget: self) { app in
+                MainActor.assumeIsolated {
+                    app.restoreProject(removed, at: index, undoManager: undoManager)
+                    let cause = "Undo Remove Project"
+                    if hadServer { app.launch(removed, cause: cause) }
+                    if hadPreview { app.startPreview(removed, cause: cause) }
+                }
+            }
+            undoManager.setActionName(String(localized: "Remove Project"))
+        }
+        let why = "project removed (\(cause))"
+        sessions[id]?.stop(cause: why); sessions[id] = nil
+        previews[id]?.stop(cause: why); previews[id] = nil
+        builds[id]?.stop(cause: why); builds[id] = nil
+        workers[id]?.stop(cause: why); workers[id] = nil
+        if let p = projects.first(where: { $0.id == id }) { AppLog.shared.event("Project removed", project: p, cause: cause) }
         if let path = projects.first(where: { $0.id == id })?.path {
             FaviconFetcher.removeCached(forProjectPath: path)
             ProjectIconView.forget(path)
@@ -91,6 +111,19 @@ extension AppState {
         recentNotifications.removeAll { $0.projectID == id }
         if selectedProjectID == id { selectedProjectID = projects.first?.id }
         persist()
+    }
+
+    /// Undo of `removeProject`: put the project back where it was, selected, and register the redo.
+    private func restoreProject(_ project: Project, at index: Int, undoManager: UndoManager) {
+        guard !projects.contains(where: { $0.path == project.path }) else { return }
+        projects.insert(project, at: min(index, projects.count))
+        selectedProjectID = project.id
+        persist()
+        AppLog.shared.event("Project restored", project: project, cause: "Undo Remove Project")
+        undoManager.registerUndo(withTarget: self) { app in
+            MainActor.assumeIsolated { app.removeProject(project.id, undoManager: undoManager) }
+        }
+        undoManager.setActionName(String(localized: "Remove Project"))
     }
 
     /// Find the project by id, apply `body` to it, and persist. The single funnel for every
