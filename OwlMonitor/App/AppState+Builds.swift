@@ -77,9 +77,6 @@ extension AppState {
         return await autoscaleBuild(project, cause: cause)
     }
 
-    /// The active build if it belongs to `project`, else nil.
-    func build(for project: Project) -> BuildRunner? { builds[project.id] }
-
     // MARK: - Steps
 
     /// Pause every active dev server (not just this project's) so the build gets the most RAM — on a

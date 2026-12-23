@@ -77,20 +77,7 @@ enum AgentToolCatalog {
         return deduplicated(codex + claude)
     }
 
-    private static func pluginsFromManifests(under root: URL, marker: String, provider: Provider) -> [Plugin] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsPackageDescendants, .skipsSubdirectoryDescendants],
-            errorHandler: nil
-        ) else {
-            // A shallow enumerator cannot find nested version folders. Retry recursively below.
-            return recursivePluginsFromManifests(under: root, marker: marker, provider: provider)
-        }
-        _ = enumerator
-        return recursivePluginsFromManifests(under: root, marker: marker, provider: provider)
-    }
-
-    private static func recursivePluginsFromManifests(
+    private static func pluginsFromManifests(
         under root: URL, marker: String, provider: Provider
     ) -> [Plugin] {
         guard let enumerator = FileManager.default.enumerator(

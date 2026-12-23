@@ -35,8 +35,6 @@ for (path, pm, fw) in cases {
     check(name, ok, "pm=\(r.packageManager) fw=\(r.framework) dev=\(r.devCommand)")
 }
 
-check("defaultMemoryGB Nuxt=8", Detector.defaultMemoryGB(for: .nuxt) == 8, "\(Detector.defaultMemoryGB(for: .nuxt))")
-
 // isProject: only an existing folder with a package.json / deno config is launchable. This is the
 // gate that stops `up /tmp` or `up /does/not/exist` from creating junk entries.
 func tmpDir(_ name: String) -> String {

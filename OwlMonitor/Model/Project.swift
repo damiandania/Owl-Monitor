@@ -272,9 +272,7 @@ extension Project {
 
     /// `~/Library/Application Support/OwlMonitor/logs` — one file per project lives here.
     static var logsDirectory: URL {
-        FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OwlMonitor/logs", isDirectory: true)
+        ActivityLog.directory.appendingPathComponent("logs", isDirectory: true)
     }
 
     /// Stable per-project log file: a name slug plus a short id so it survives renames/restarts and
@@ -292,37 +290,6 @@ extension Project {
     /// `owl-monitor logs --build` reads this path (carried on `status`).
     var buildLogFileURL: URL {
         logFileURL.deletingPathExtension().appendingPathExtension("build.log")
-    }
-
-    /// How many `.log` files sit in `directory` and the bytes they occupy — for the "Clear logs"
-    /// affordance (label + confirm text). `directory` defaults to `logsDirectory`; tests pass a temp.
-    static func logsSummary(in directory: URL = logsDirectory) -> (count: Int, bytes: Int) {
-        let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])
-        else { return (0, 0) }
-        return files.filter { $0.pathExtension == "log" }.reduce(into: (0, 0)) { acc, url in
-            acc.0 += 1
-            acc.1 += (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        }
-    }
-
-    /// Delete every `.log` file in `directory`, returning how many were removed and the bytes freed.
-    /// Best-effort: an unremovable file is skipped. Safe while servers run — a live supervisor keeps
-    /// writing to its now-unlinked file (the entry just disappears from the folder), and a fresh log
-    /// is recreated on the next launch. `directory` defaults to `logsDirectory`; tests pass a temp.
-    @discardableResult
-    static func clearLogs(in directory: URL = logsDirectory) -> (removed: Int, bytes: Int) {
-        let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])
-        else { return (0, 0) }
-        var removed = 0, bytes = 0
-        for url in files where url.pathExtension == "log" {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if (try? fm.removeItem(at: url)) != nil { removed += 1; bytes += size }
-        }
-        return (removed, bytes)
     }
 }
 

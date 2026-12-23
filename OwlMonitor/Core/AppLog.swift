@@ -55,10 +55,6 @@ final class AppLog {
 
     /// Write out whatever is still queued (on quit, before the process ends).
     func flush() { writer?.flush() }
-
-    func recent(_ count: Int = 120) -> String {
-        entries.suffix(count).joined(separator: "\n")
-    }
 }
 
 /// Appends records to `activity.jsonl` (all) and `errors.jsonl` (errors) off the main thread, and keeps
@@ -66,54 +62,77 @@ final class AppLog {
 /// so `owl-monitor activity` never reads half a file) with only the newest ones.
 final class ActivityLogWriter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.owlmonitor.activity-log", qos: .utility)
-    private let limit: Int
-    private let directory: URL
-    /// Lines in each file, counted once and then kept up to date. Only touched on `queue`.
-    private var lineCounts: [URL: Int] = [:]
+    /// Only touched on `queue`.
+    private var activity, errors: CappedJSONLFile
+    let activityURL, errorsURL: URL
 
     init(directory: URL = ActivityLog.directory, limit: Int = ActivityLog.limit) {
-        self.directory = directory
-        self.limit = limit
+        activityURL = directory.appendingPathComponent(ActivityLog.activityURL.lastPathComponent)
+        errorsURL = directory.appendingPathComponent(ActivityLog.errorsURL.lastPathComponent)
+        activity = CappedJSONLFile(url: activityURL, limit: limit)
+        errors = CappedJSONLFile(url: errorsURL, limit: limit)
     }
-
-    var activityURL: URL { directory.appendingPathComponent(ActivityLog.activityURL.lastPathComponent) }
-    var errorsURL: URL { directory.appendingPathComponent(ActivityLog.errorsURL.lastPathComponent) }
 
     func append(_ record: ActivityRecord) {
         guard let line = ActivityLog.line(for: record) else { return }
-        let urls = record.level == .error ? [activityURL, errorsURL] : [activityURL]
+        let isError = record.level == .error
         queue.async { [self] in
-            for url in urls { write(line, to: url) }
+            activity.append(line)
+            if isError { errors.append(line) }
         }
     }
 
     func flush() { queue.sync {} }
+}
 
-    private func write(_ line: String, to url: URL) {
+/// A JSONL file that never keeps more than its newest `limit` lines: past it, it's rewritten (atomically)
+/// with only those. The activity log, the errors and the History all are one. Best-effort: a line that
+/// can't be written is dropped. Not synchronized: its owner uses it from one actor or queue.
+struct CappedJSONLFile {
+    let url: URL
+    let limit: Int
+    /// Lines in the file, counted once and then kept up to date, so an append doesn't re-read it.
+    private var count: Int?
+
+    init(url: URL, limit: Int) {
+        self.url = url
+        self.limit = max(1, limit)
+    }
+
+    mutating func append(_ line: String) {
         let fm = FileManager.default
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        var count = lineCounts[url] ?? Self.lines(in: url).count
         let data = Data((line + "\n").utf8)
         if let handle = try? FileHandle(forWritingTo: url) {
+            let before = count ?? lines().count
             handle.seekToEndOfFile()
             handle.write(data)
             try? handle.close()
+            count = before + 1
         } else {
-            fm.createFile(atPath: url.path, contents: data)
-            count = 0
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            count = fm.createFile(atPath: url.path, contents: data) ? 1 : nil
         }
-        count += 1
-        if count > limit {
-            let kept = ActivityLog.newest(Self.lines(in: url), count: limit)
-            let text = kept.joined(separator: "\n") + "\n"
-            try? Data(text.utf8).write(to: url, options: .atomic)
-            count = kept.count
-        }
-        lineCounts[url] = count
+        if let count, count > limit { replace(with: lines()) }
     }
 
-    private static func lines(in url: URL) -> [Substring] {
+    /// The file's lines, oldest first (none when it doesn't exist yet).
+    func lines() -> [Substring] {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(separator: "\n")
+    }
+
+    /// Rewrite the file with the newest `limit` of `all`. Returns whether it was written.
+    @discardableResult
+    mutating func replace(with all: [Substring]) -> Bool {
+        let kept = ActivityLog.newest(all, count: limit)
+        let text = kept.joined(separator: "\n") + "\n"
+        guard (try? Data(text.utf8).write(to: url, options: .atomic)) != nil else { return false }
+        count = kept.count
+        return true
+    }
+
+    mutating func delete() {
+        try? FileManager.default.removeItem(at: url)
+        count = nil
     }
 }

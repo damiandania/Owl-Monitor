@@ -70,9 +70,10 @@ let (args, noLaunch) = DMParse.extractNoLaunch(Array(CommandLine.arguments.dropF
 let cmd = args.first ?? "status"
 let rest = Array(args.dropFirst())
 
-func die(_ msg: String) -> Never {
-    FileHandle.standardError.write(Data("owl-monitor: \(msg)\n".utf8)); exit(1)
-}
+/// A line on stderr, so stdout stays the answer.
+func note(_ msg: String) { FileHandle.standardError.write(Data("owl-monitor: \(msg)\n".utf8)) }
+
+func die(_ msg: String) -> Never { note(msg); exit(1) }
 
 /// Exactly one optional path positional; resolved to absolute. More than one is an error.
 func singlePath(_ a: DMArgs) -> String {
@@ -107,9 +108,7 @@ let callerDescription: String = {
         }
     }
     let cwd = FileManager.default.currentDirectoryPath
-    let home = NSHomeDirectory()
-    let place = cwd == home || cwd.hasPrefix(home + "/") ? "~" + cwd.dropFirst(home.count) : cwd
-    return "\(who ?? "a terminal") in \(place)"
+    return "\(who ?? "a terminal") in \((cwd as NSString).abbreviatingWithTildeInPath)"
 }()
 
 func roundtrip(_ request: IPCRequest) -> [IPCMessage]? {
@@ -122,15 +121,12 @@ func roundtrip(_ request: IPCRequest) -> [IPCMessage]? {
     data.append(0x0A)
     data.withUnsafeBytes { raw in if let b = raw.baseAddress { _ = write(fd, b, raw.count) } }
     var messages: [IPCMessage] = []
-    var buffer = Data()
-    var byte: UInt8 = 0
-    while read(fd, &byte, 1) == 1 {
-        if byte == 0x0A {
-            if let m = try? JSONDecoder().decode(IPCMessage.self, from: buffer) { messages.append(m) }
-            buffer.removeAll()
-        } else {
-            buffer.append(byte)
-        }
+    var reply = Data()
+    var chunk = [UInt8](repeating: 0, count: 16_384)
+    while case let n = read(fd, &chunk, chunk.count), n > 0 { reply.append(contentsOf: chunk[0..<n]) }
+    // One JSON message per line; the hub closes the connection after the last one.
+    for line in reply.split(separator: 0x0A) {
+        if let m = try? JSONDecoder().decode(IPCMessage.self, from: line) { messages.append(m) }
     }
     return messages
 }
@@ -155,27 +151,26 @@ func requireHub(_ req: IPCRequest) -> [IPCMessage] {
     if let messages = roundtrip(req) { return messages }
     // A polling client asked not to reopen an app the user quit: report it and stop (exit 3 = not running).
     if noLaunch {
-        FileHandle.standardError.write(Data("owl-monitor: Owl Monitor isn't running (--no-launch)\n".utf8))
+        note("Owl Monitor isn't running (--no-launch)")
         exit(3)
     }
     // Hub unreachable — start the app, then retry (the first request right after a
     // cold launch can race the IPC accept loop, so give it a few attempts).
-    FileHandle.standardError.write(Data("owl-monitor: starting Owl Monitor…\n".utf8))
+    note("starting Owl Monitor…")
     if launchAppAndWait() {
         for _ in 0..<10 {
             if let messages = roundtrip(req) { return messages }
             usleep(300_000)
         }
     }
-    FileHandle.standardError.write(Data("owl-monitor: could not reach the Owl Monitor app.\n".utf8))
-    exit(1)
+    die("could not reach the Owl Monitor app.")
 }
 
 /// Send a request, print ok messages, exit 1 on error.
 func runAndReport(_ req: IPCRequest) {
     for m in requireHub(req) {
         if m.type == "error" {
-            FileHandle.standardError.write(Data("owl-monitor: \(m.message ?? "error")\n".utf8)); exit(1)
+            die(m.message ?? "error")
         }
         print(m.message ?? m.type)
     }
@@ -184,7 +179,7 @@ func runAndReport(_ req: IPCRequest) {
 /// All known projects, as reported by the hub (used by `status`, `logs` and `--wait`).
 func fetchServers() -> [IPCServerInfo] {
     var servers: [IPCServerInfo] = []
-    for m in requireHub(IPCRequest(cmd: "status", path: nil, name: nil, gb: nil, all: nil)) where m.type == "status" {
+    for m in requireHub(IPCRequest(cmd: "status")) where m.type == "status" {
         servers = m.servers ?? []
     }
     return servers
@@ -198,15 +193,14 @@ func fetchServers() -> [IPCServerInfo] {
 func startServer(cmd: String, path: String, gb: Int?, wait: Bool) {
     var announced = false
     while true {
-        let messages = requireHub(IPCRequest(cmd: cmd, path: path, name: nil, gb: gb, all: nil))
+        let messages = requireHub(IPCRequest(cmd: cmd, path: path, gb: gb))
         if let busy = messages.first(where: { $0.type == "busy" }) {
             // A build is in progress (this project's or another's). WAIT by default — the caller
             // "keeps listening" — and relaunch once every build clears; no --wait needed. The hub's
             // message explains which build and why. The loop re-checks after the wait so a build that
             // starts in the meantime just defers us again instead of slipping a server in beside it.
             if !announced {
-                let note = busy.message ?? "a build is in progress"
-                FileHandle.standardError.write(Data("owl-monitor: \(note)\n".utf8))
+                note(busy.message ?? "a build is in progress")
                 announced = true
             }
             waitForBuildsToClear(path)
@@ -215,7 +209,7 @@ func startServer(cmd: String, path: String, gb: Int?, wait: Bool) {
         }
         for m in messages {
             if m.type == "error" {
-                FileHandle.standardError.write(Data("owl-monitor: \(m.message ?? "error")\n".utf8)); exit(1)
+                die(m.message ?? "error")
             }
             print(m.message ?? m.type)
         }
@@ -234,7 +228,7 @@ func waitForBuildsToClear(_ path: String, timeoutSeconds: Double = 1800) {
     while Date() < deadline {
         let building = fetchServers().filter { $0.building == true && ($0.path == path || $0.buildHoldsRAM != false) }
         if building.isEmpty {
-            FileHandle.standardError.write(Data("owl-monitor: build finished — starting the server now…\n".utf8))
+            note("build finished — starting the server now…")
             return
         }
         let elapsed = building.compactMap { $0.buildElapsed }.map { Int($0) }.max() ?? 0
@@ -245,7 +239,7 @@ func waitForBuildsToClear(_ path: String, timeoutSeconds: Double = 1800) {
                 let eta = s.buildETA.map { " / ~\(Int($0))s" } ?? ""
                 return "\(s.name) (\(e)s\(eta))"
             }.sorted().joined(separator: ", ")
-            FileHandle.standardError.write(Data("owl-monitor: still building: \(names) — waiting, keep listening…\n".utf8))
+            note("still building: \(names) — waiting, keep listening…")
         }
         usleep(1_000_000)
     }
@@ -292,7 +286,7 @@ case "build", "restart", "remove", "rm", "forget":
     let a = DMParse.parse(rest, boolFlags: [], allowGB: false)
     if let e = a.error { die(e) }
     let normalized = (cmd == "rm" || cmd == "forget") ? "remove" : cmd
-    runAndReport(IPCRequest(cmd: normalized, path: singlePath(a), name: nil, gb: nil, all: nil))
+    runAndReport(IPCRequest(cmd: normalized, path: singlePath(a)))
 
 case "stop", "close":
     let a = DMParse.parse(rest, boolFlags: ["--all", "--force"], allowGB: false)
@@ -300,7 +294,7 @@ case "stop", "close":
     let all = a.flags.contains("--all")
     let force = a.flags.contains("--force") || cmd == "close"
     runAndReport(IPCRequest(cmd: "stop", path: all ? nil : singlePath(a),
-                            name: nil, gb: nil, all: all ? true : nil, force: force ? true : nil))
+                            all: all ? true : nil, force: force ? true : nil))
 
 case "status":
     let a = DMParse.parse(rest, boolFlags: ["--json"], allowGB: false)
@@ -339,8 +333,7 @@ case "awake":
     default:
         die("unknown awake command '\(sub)' (use status, add <minutes>, off)")
     }
-    runAndReport(IPCRequest(cmd: "awake", path: nil, name: nil, gb: nil, all: nil,
-                            sub: sub, minutes: minutes, json: a.flags.contains("--json") ? true : nil))
+    runAndReport(IPCRequest(cmd: "awake", sub: sub, minutes: minutes, json: a.flags.contains("--json") ? true : nil))
 
 case "quota":
     let a = DMParse.parse(rest, boolFlags: ["--json", "--refresh"], allowGB: false)
@@ -359,8 +352,7 @@ case "quota":
     default:
         die("unknown quota command '\(a.positionals[0])' (use show claude|codex, toggle)")
     }
-    runAndReport(IPCRequest(cmd: "quota", path: nil, name: nil, gb: nil, all: nil,
-                            sub: shownProvider,
+    runAndReport(IPCRequest(cmd: "quota", sub: shownProvider,
                             json: a.flags.contains("--json") ? true : nil,
                             refresh: a.flags.contains("--refresh") ? true : nil))
 
@@ -380,8 +372,7 @@ case "volume":
     default:
         die("unknown volume command '\(sub)' (use status, up, down, set <0-100>, mute, unmute, on, off, restart)")
     }
-    runAndReport(IPCRequest(cmd: "volume", path: nil, name: nil, gb: nil, all: nil,
-                            sub: sub, json: a.flags.contains("--json") ? true : nil, value: percent))
+    runAndReport(IPCRequest(cmd: "volume", sub: sub, json: a.flags.contains("--json") ? true : nil, value: percent))
 
 case "logs":
     let a = DMParse.parse(rest, boolFlags: ["-f", "--follow", "--build"], allowGB: false)
@@ -427,12 +418,10 @@ case "activity", "events", "errors":
         guard let folder else { return all }
         return all.filter { $0.concerns(folder: folder) }
     }
-    let lineEncoder = JSONEncoder()
-    lineEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     func emit(_ records: [ActivityRecord]) {
         for r in records {
-            if json, let data = try? lineEncoder.encode(r), let line = String(data: data, encoding: .utf8) { print(line) }
-            else if !json { print(ActivityLog.text(r)) }
+            if !json { print(ActivityLog.text(r)) }
+            else if let line = ActivityLog.line(for: r) { print(line) }
         }
         fflush(stdout)
     }
@@ -449,8 +438,13 @@ case "activity", "events", "errors":
     guard follow else { break }
     // -f: print what arrives, by time (each record carries milliseconds), until interrupted.
     var last = shown.last?.date ?? relevant(ActivityLog.read(url)).last?.date ?? .distantPast
+    func modified() -> Date? { try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date }
+    var seen: Date?
     while true {
         usleep(1_000_000)
+        let changed = modified()
+        if changed == seen { continue }   // nothing written: don't decode a thousand records again
+        seen = changed
         let fresh = relevant(ActivityLog.read(url)).filter { $0.date > last }
         if let newest = fresh.last { emit(fresh); last = newest.date }
     }

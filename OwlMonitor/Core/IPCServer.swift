@@ -60,8 +60,13 @@ final class IPCServer {
 
     private func handle(_ req: IPCRequest, client: Int32) async {
         defer { close(client) }
+        func ok(_ message: String) { IPCIO.write(client, IPCMessage(type: "ok", message: message)) }
+        func fail(_ message: String) { Self.fail(client, message) }
+        func busy(_ message: String) { IPCIO.write(client, IPCMessage(type: "busy", message: message)) }
+        /// The project already tracked at the request's path (never adds one).
+        func tracked(_ app: AppState) -> Project? { app.projects.first { $0.path == req.path } }
         guard let app else {
-            IPCIO.write(client, IPCMessage(type: "error", message: "app unavailable"))
+            fail("app unavailable")
             return
         }
         // Why, for every start or stop this request causes: the command and who ran it.
@@ -78,8 +83,8 @@ final class IPCServer {
             // Don't interrupt an in-flight build: launching a dev server stops siblings (incl. the
             // build). Report it as "busy" so the CLI/another Claude waits it out (with --wait) instead
             // of aborting the build. See buildBusyMessage.
-            if let busy = Self.buildBusyMessage(project, app: app) {
-                IPCIO.write(client, IPCMessage(type: "busy", message: busy)); return
+            if let message = Self.buildBusyMessage(project, app: app) {
+                busy(message); return
             }
             // An explicit --gb means "use exactly this heap" → pin it AND turn auto off, otherwise
             // auto mode would override it with the framework default.
@@ -91,11 +96,11 @@ final class IPCServer {
             // Idempotent: if this project's server is already supervised, report it, don't relaunch.
             if let existing = app.sessions[project.id], existing.state.isActive {
                 let port = existing.effectivePort.map { " on :\($0)" } ?? ""
-                IPCIO.write(client, IPCMessage(type: "ok", message: "\(project.name) already running\(port)"))
+                ok("\(project.name) already running\(port)")
                 return
             }
             guard let toLaunch = app.projects.first(where: { $0.id == project.id }) else {
-                IPCIO.write(client, IPCMessage(type: "error", message: "project vanished before launch")); return
+                fail("project vanished before launch"); return
             }
             // Resolve the login-shell PATH off the main thread (the CLI is waiting on us anyway), so
             // the launch itself doesn't freeze the UI on it — see ShellEnvironment.
@@ -112,18 +117,16 @@ final class IPCServer {
             let capNote = gb < learned
                 ? " — shared: trimmed from \(learned) GB so the servers running fit \(app.systemRAMGB) GB RAM"
                 : gb < requested ? " — capped from \(requested) GB to fit \(app.systemRAMGB) GB RAM" : ""
-            IPCIO.write(client, IPCMessage(type: "ok",
-                message: "launched \(toLaunch.name) (\(toLaunch.framework.displayName), \(gb) GB\(capNote))"))
+            ok("launched \(toLaunch.name) (\(toLaunch.framework.displayName), \(gb) GB\(capNote))")
 
         case "preview":
             guard let project = resolveProject(req, app: app, client: client) else { return }
             guard project.previewCommand != nil else {
-                IPCIO.write(client, IPCMessage(type: "error",
-                    message: "no preview command for \(project.name) — needs a `preview` script (or a `start` script alongside `dev`)"))
+                fail("no preview command for \(project.name) — needs a `preview` script (or a `start` script alongside `dev`)")
                 return
             }
-            if let busy = Self.buildBusyMessage(project, app: app) {
-                IPCIO.write(client, IPCMessage(type: "busy", message: busy)); return
+            if let message = Self.buildBusyMessage(project, app: app) {
+                busy(message); return
             }
             // An explicit --gb overrides the BUILD heap (previews serve the production build), and
             // turns auto off, mirroring how `up --gb` pins the dev-server heap.
@@ -134,18 +137,18 @@ final class IPCServer {
             app.selectedProjectID = project.id
             if let existing = app.previews[project.id], existing.state.isActive {
                 let port = existing.effectivePort.map { " on :\($0)" } ?? ""
-                IPCIO.write(client, IPCMessage(type: "ok", message: "\(project.name) preview already running\(port)"))
+                ok("\(project.name) preview already running\(port)")
                 return
             }
             guard let toLaunch = app.projects.first(where: { $0.id == project.id }) else {
-                IPCIO.write(client, IPCMessage(type: "error", message: "project vanished before launch")); return
+                fail("project vanished before launch"); return
             }
             await ShellEnvironment.refresh()   // off the main thread — see the `up` case
             app.startPreview(toLaunch, cause: via)
             let learned = app.effectiveBuildMemoryGB(for: toLaunch)
             let gb = app.previews[toLaunch.id]?.lastMemoryGB ?? learned
             let shared = gb < learned ? " — shared: trimmed from \(learned) GB so the servers running fit \(app.systemRAMGB) GB RAM" : ""
-            IPCIO.write(client, IPCMessage(type: "ok", message: "launched \(toLaunch.name) preview (\(gb) GB\(shared))"))
+            ok("launched \(toLaunch.name) preview (\(gb) GB\(shared))")
 
         case "build":
             guard let project = resolveProject(req, app: app, client: client) else { return }
@@ -160,13 +163,13 @@ final class IPCServer {
             // one. Either way the WHOLE build log is on disk, so point there for anything the tail
             // clips — e.g. a Rollup error whose header scrolls past any fixed-size tail.
             for line in build.logLines.suffix(code == 0 ? 40 : 200) {
-                IPCIO.write(client, IPCMessage(type: "ok", message: line))
+                ok(line)
             }
             if code == 0 {
-                IPCIO.write(client, IPCMessage(type: "ok", message: "✅ build succeeded — \(project.name) (exit 0)"))
+                ok("✅ build succeeded — \(project.name) (exit 0)")
             } else {
-                IPCIO.write(client, IPCMessage(type: "ok", message: "↳ full build log: \(project.buildLogFileURL.path)"))
-                IPCIO.write(client, IPCMessage(type: "error", message: "❌ build failed — \(project.name) (exit \(code))"))
+                ok("↳ full build log: \(project.buildLogFileURL.path)")
+                fail("❌ build failed — \(project.name) (exit \(code))")
             }
 
         case "stop":
@@ -174,56 +177,53 @@ final class IPCServer {
                 // Close everything for the project (or for every project with --all): see forceClose.
                 let targets: [Project]
                 if req.all == true { targets = app.projects }
-                else if let path = req.path, let p = app.projects.first(where: { $0.path == path }) { targets = [p] }
+                else if let p = tracked(app) { targets = [p] }
                 else {
-                    IPCIO.write(client, IPCMessage(type: "error",
-                        message: "no project tracked for this path (use --all to close everything)"))
+                    fail("no project tracked for this path (use --all to close everything)")
                     return
                 }
                 for project in targets {
                     let r = await app.forceClose(project, cause: via + " --force")
                     let what = r.closed.isEmpty ? "nothing was running" : "stopped \(r.closed.joined(separator: ", "))"
                     let orphans = r.orphans > 0 ? "; reaped \(r.orphans) orphaned process tree\(r.orphans == 1 ? "" : "s")" : ""
-                    IPCIO.write(client, IPCMessage(type: "ok", message: "closed \(project.name): \(what)\(orphans)"))
+                    ok("closed \(project.name): \(what)\(orphans)")
                 }
             } else if req.all == true {
                 app.stopAllSessions(cause: via + " --all")
-                IPCIO.write(client, IPCMessage(type: "ok", message: "stopped all servers"))
-            } else if let path = req.path, let project = app.projects.first(where: { $0.path == path }) {
+                ok("stopped all servers")
+            } else if let project = tracked(app) {
                 app.stop(project, cause: via)
                 app.stopPreview(project, cause: via)   // preview and dev are mutually exclusive — stop whichever runs
-                IPCIO.write(client, IPCMessage(type: "ok", message: "stopped \(project.name)"))
+                ok("stopped \(project.name)")
             } else {
-                IPCIO.write(client, IPCMessage(type: "error",
-                    message: "no server tracked for this path (use --all to stop everything)"))
+                fail("no server tracked for this path (use --all to stop everything)")
             }
 
         case "restart":
             // Relaunch in ANY state — restart is most needed precisely when a server has Failed.
-            guard let path = req.path, let project = app.projects.first(where: { $0.path == path }) else {
-                IPCIO.write(client, IPCMessage(type: "error",
-                    message: "no project tracked for this path — run 'up' here first")); return
+            guard let project = tracked(app) else {
+                fail("no project tracked for this path — run 'up' here first"); return
             }
             app.selectedProjectID = project.id
             await ShellEnvironment.refresh()   // off the main thread — see the `up` case
             if let session = app.sessions[project.id], session.state.isActive {
                 session.recycle(cause: via)
-                IPCIO.write(client, IPCMessage(type: "ok", message: "restarting \(project.name)"))
+                ok("restarting \(project.name)")
             } else {
                 app.launch(project, cause: via)
-                IPCIO.write(client, IPCMessage(type: "ok", message: "relaunching \(project.name)"))
+                ok("relaunching \(project.name)")
             }
 
         case "remove":
-            guard let path = req.path, let project = app.projects.first(where: { $0.path == path }) else {
-                IPCIO.write(client, IPCMessage(type: "error", message: "no project tracked for this path")); return
+            guard let project = tracked(app) else {
+                fail("no project tracked for this path"); return
             }
             let name = project.name
             app.removeProject(project.id, cause: via)   // stops its server/build, then forgets it
-            IPCIO.write(client, IPCMessage(type: "ok", message: "removed \(name)"))
+            ok("removed \(name)")
 
         case "volume":
-            // The same control the notch indicator shows. Every reply is the state AFTER the action; when
+            // The same control the notch bar shows. Every reply is the state AFTER the action; when
             // the control isn't active the commands change nothing and `reason` says why.
             let volume = app.volume!
             let snapshot: VolumeSnapshot
@@ -238,16 +238,15 @@ final class IPCServer {
             case "off": snapshot = await volume.setEnabled(false)
             case "set":
                 guard let percent = req.value, (0...100).contains(percent) else {
-                    IPCIO.write(client, IPCMessage(type: "error", message: "volume set needs a percent between 0 and 100"))
+                    fail("volume set needs a percent between 0 and 100")
                     return
                 }
                 snapshot = await volume.set(percent: percent)
             default:
-                IPCIO.write(client, IPCMessage(type: "error",
-                    message: "unknown volume command (use status, up, down, set <0-100>, mute, unmute, on, off, restart)"))
+                fail("unknown volume command (use status, up, down, set <0-100>, mute, unmute, on, off, restart)")
                 return
             }
-            IPCIO.write(client, IPCMessage(type: "ok", message: req.json == true ? snapshot.json : snapshot.text))
+            ok(req.json == true ? snapshot.json : snapshot.text)
 
         case "awake":
             // Keep-awake is the same SleepGuard the toolbar cup drives, so what the CLI does is what the
@@ -258,20 +257,20 @@ final class IPCServer {
             case "off": guardian.disable()
             case "add":
                 guard let m = req.minutes, (1...1440).contains(m) else {
-                    IPCIO.write(client, IPCMessage(type: "error", message: "awake add needs minutes between 1 and 1440"))
+                    fail("awake add needs minutes between 1 and 1440")
                     return
                 }
                 guardian.add(TimeInterval(m) * 60)
             default:
-                IPCIO.write(client, IPCMessage(type: "error", message: "unknown awake command (use status, add <minutes>, off)"))
+                fail("unknown awake command (use status, add <minutes>, off)")
                 return
             }
             let snap = guardian.snapshot()
-            IPCIO.write(client, IPCMessage(type: "ok", message: req.json == true ? snap.json : snap.text))
+            ok(req.json == true ? snap.json : snap.text)
 
         case "quota":
             guard let claude = app.claudeQuota, let codex = app.codexQuota else {
-                IPCIO.write(client, IPCMessage(type: "error", message: "quota monitors not ready yet — try again in a moment"))
+                fail("quota monitors not ready yet — try again in a moment")
                 return
             }
             // The Codex monitor normally starts only when the notch is switched to GPT; the first ask
@@ -285,7 +284,7 @@ final class IPCServer {
             case "toggle": app.showQuota(app.shownQuotaSource == .claude ? .gpt : .claude)
             case nil: break
             default:
-                IPCIO.write(client, IPCMessage(type: "error", message: "unknown quota command (use show claude|codex, toggle)"))
+                fail("unknown quota command (use show claude|codex, toggle)")
                 return
             }
             if req.refresh == true {
@@ -299,33 +298,30 @@ final class IPCServer {
             }
             let c = Self.quotaProvider(claude), x = Self.quotaProvider(codex)
             let shown = app.shownQuotaSource == .gpt ? "codex" : "claude"
-            IPCIO.write(client, IPCMessage(type: "ok",
-                message: req.json == true ? QuotaReport.json(claude: c, codex: x, shown: shown)
-                                          : QuotaReport.text(claude: c, codex: x, shown: shown)))
+            ok(req.json == true ? QuotaReport.json(claude: c, codex: x, shown: shown)
+                                          : QuotaReport.text(claude: c, codex: x, shown: shown))
 
         default:
-            IPCIO.write(client, IPCMessage(type: "error", message: "unknown command"))
+            fail("unknown command")
         }
+    }
+
+    private static func fail(_ client: Int32, _ message: String) {
+        IPCIO.write(client, IPCMessage(type: "error", message: message))
     }
 
     /// One project's entry in `status`: its state, port, logs, icon and build coordination.
     private static func serverInfo(for p: Project, app: AppState) -> IPCServerInfo {
-        let s = app.sessions[p.id]
-        let preview = app.previews[p.id]
-        // Dev and preview are mutually exclusive per project (stopSiblings) — surface whichever is
-        // actually active, so a running preview shows up in `status`/`--wait` too, instead of always
+        // Whichever is actually up, so a running preview shows in `status`/`--wait` too, instead of always
         // reporting the (idle) dev session.
-        let active: DevSession?
-        if s?.state.isActive == true { active = s }
-        else if preview?.state.isActive == true { active = preview }
-        else { active = s }
+        let active = app.activeSession(for: p) ?? app.sessions[p.id]
         let build = app.builds[p.id]
         let building = build?.isRunning ?? false
 
         var info = IPCServerInfo(name: p.name, path: p.path, state: active?.state.label ?? "Idle",
                                  port: active?.effectivePort ?? p.port, logPath: p.logFileURL.path)
         info.buildLogPath = p.buildLogFileURL.path
-        info.iconPath = ProjectIconView.faviconPath(for: p.path)
+        info.iconPath = FaviconStore.faviconPath(for: p.path)
         info.iconSymbol = p.framework.symbolName
         info.ready = active?.isReady ?? false
         info.url = active.flatMap { $0.isReady ? $0.url : nil }
@@ -335,7 +331,7 @@ final class IPCServer {
         info.lastChange = active?.lastChange
         if let active, let elapsed = active.launchElapsed {
             info.launchElapsed = elapsed
-            let isPreview = active === preview
+            let isPreview = active === app.previews[p.id]
             let eta = LaunchTiming.eta(isPreview ? p.previewLaunchSeconds : p.launchSeconds)
             info.launchETA = eta
             info.launchProgress = LaunchTiming.progress(
@@ -372,16 +368,15 @@ final class IPCServer {
     /// never creates a junk entry. Shared by run/up/build.
     private func resolveProject(_ req: IPCRequest, app: AppState, client: Int32) -> Project? {
         guard let path = req.path else {
-            IPCIO.write(client, IPCMessage(type: "error", message: "missing path")); return nil
+            Self.fail(client, "missing path"); return nil
         }
         if let existing = app.projects.first(where: { $0.path == path }) { return existing }
         guard Detector.isProject(path: path) else {
-            IPCIO.write(client, IPCMessage(type: "error",
-                message: "not a project: \(path)\n  (need an existing folder with a package.json / deno config)"))
+            Self.fail(client, "not a project: \(path)\n  (need an existing folder with a package.json / deno config)")
             return nil
         }
         guard let project = app.addProject(path: path) else {
-            IPCIO.write(client, IPCMessage(type: "error", message: "could not add project")); return nil
+            Self.fail(client, "could not add project"); return nil
         }
         return project
     }

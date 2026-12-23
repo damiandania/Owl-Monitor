@@ -57,7 +57,6 @@ final class LiveScan {
     }
 
     func stop() { task?.cancel(); task = nil; phase = .idle }
-    func reset() { stop(); report = nil }
 
     // MARK: - Observation
 

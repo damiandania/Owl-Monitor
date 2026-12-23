@@ -204,7 +204,7 @@ struct AgentToolsSettings: View {
             }
             .contextMenu(forSelectionType: String.self) { ids in
                 if ids.count == 1, let tool = snapshot.commandLineTools.first(where: { ids.contains($0.id) }) {
-                    Button("Copy Path") { copy(tool.executable.path) }
+                    Button("Copy Path") { NSPasteboard.copy(tool.executable.path) }
                 }
                 revealMenu(urls(for: ids))
             } primaryAction: { ids in reveal(urls(for: ids)) }
@@ -426,15 +426,8 @@ struct AgentToolsSettings: View {
         return false
     }
 
-    private var scopeName: String {
-        if case .project(let id) = scope, let project = app.projects.first(where: { $0.id == id }) {
-            return project.name
-        }
-        return String(localized: "your home folder")
-    }
-
     private var scopePath: String {
-        baseURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        (baseURL.path as NSString).abbreviatingWithTildeInPath
     }
 
     // MARK: Actions
@@ -449,10 +442,6 @@ struct AgentToolsSettings: View {
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }
 
 // MARK: - Rows
@@ -718,7 +707,7 @@ private struct AgentSetupForm: View {
             Label("A separate copy, which may not match this app", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         case .otherLink(let destination):
-            Label("Points to another copy: \(destination.replacingOccurrences(of: NSHomeDirectory(), with: "~"))",
+            Label("Points to another copy: \((destination as NSString).abbreviatingWithTildeInPath)",
                   systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         case .missing:
@@ -790,8 +779,7 @@ private struct AgentSetupForm: View {
         - `owl-monitor activity .` — why this project's server started, stopped or restarted. `owl-monitor errors` — failures only.
         - `owl-monitor --help` for everything else.
         """
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.copy(text)
         copied = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))

@@ -1,7 +1,7 @@
 import Foundation
 
-/// One sampled point of whole-machine resource usage (≈2 Hz), buffered by `SystemSampler` to feed
-/// the Activity timeline charts. Distinct from `MetricPoint` (per dev-server tree, ~1 Hz).
+/// One sampled point of whole-machine resource usage (every 2 s), buffered by `SystemSampler` to feed
+/// the Activity timeline charts. Distinct from `MetricPoint` (per dev-server tree).
 struct SystemMetricPoint: Identifiable, Sendable {
     let id: Int              // monotonic tick index (also the chart X value)
     let date: Date           // wall-clock of the sample, for the hover readout

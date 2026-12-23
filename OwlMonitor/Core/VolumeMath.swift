@@ -47,10 +47,4 @@ enum VolumeMath {
         let delays: [Double] = [5, 10, 20]
         return checks >= 1 && checks <= delays.count ? delays[checks - 1] : 30
     }
-
-    /// A volume command word → its argument, or nil: "set 70", "70", "+" … — the CLI accepts 0…100 only.
-    static func parsePercent(_ text: String) -> Int? {
-        guard let n = Int(text.trimmingCharacters(in: .whitespaces)), (0...100).contains(n) else { return nil }
-        return n
-    }
 }

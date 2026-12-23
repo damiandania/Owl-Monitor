@@ -1,21 +1,14 @@
 import SwiftUI
 import AppKit
 
-/// Live, auto-scrolling terminal log. With `onSubmit` set it also shows an input field (used for
-/// the dev server's stdin); without it, it's a read-only viewer (used for the build log).
+/// Live, auto-scrolling, read-only terminal log.
 struct LogPaneView: View {
     let lines: [String]
-    var inputPlaceholder: String? = nil
-    var onSubmit: ((String) -> Void)? = nil
-    /// A status strip (e.g. a run timer) pinned at the bottom in place of the stdin input.
+    /// A status strip (e.g. a run timer) pinned at the bottom.
     var footer: AnyView? = nil
     /// Terminal appearance: "app" (follow the app theme), "dark", or "light".
     var terminalTheme: String = "dark"
-    @State private var input = ""
     @State private var search = ""
-    @State private var copied = false
-    /// Cancels a pending "revert the copied checkmark" so rapid re-copies don't flicker back early.
-    @State private var resetCopied: Task<Void, Never>? = nil
     @Environment(\.colorScheme) private var appScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -70,7 +63,13 @@ struct LogPaneView: View {
                     .help("Clear the filter")
                     .transition(.pop(reduceMotion: reduceMotion))
                 }
-                copyButton(shown)
+                CopyButton(title: "Copy Log",
+                           help: search.isEmpty ? String(localized: "Copy the whole log to the clipboard")
+                                                : String(localized: "Copy the filtered log to the clipboard")) {
+                    shown.map(\.strippedANSI).joined(separator: "\n")   // pastes as plain text
+                }
+                .buttonStyle(.borderless)
+                .disabled(shown.isEmpty)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -88,70 +87,12 @@ struct LogPaneView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(palette.bar)
-            } else if let placeholder = inputPlaceholder, let onSubmit {
-                Divider()
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
-                    TextField(placeholder, text: $input)
-                        .textFieldStyle(.plain)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(palette.text)
-                        .onSubmit {
-                            guard !input.isEmpty else { return }
-                            onSubmit(input)
-                            input = ""
-                        }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(palette.bar)
             }
         }
         // Nested in the terminal card: corners concentric with the card's.
         .clipShape(.cardInset)
         .overlay(ConcentricRectangle.cardInset.stroke(border, lineWidth: 1))
         .environment(\.colorScheme, dark ? .dark : .light)
-    }
-
-    /// Copy-all button: its symbol morphs into a green checkmark for a beat, popping once as it
-    /// does, so the click registers; VoiceOver hears "Copied".
-    @ViewBuilder private func copyButton(_ shown: [String]) -> some View {
-        Button { copyAll(shown) } label: {
-            Label {
-                Text(copied ? "Copied" : "Copy Log")
-            } icon: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(copied ? Color.green : Color.secondary)
-            }
-            .labelStyle(.iconOnly)
-            .pop(when: copied)
-        }
-        .buttonStyle(.borderless)
-        .help(search.isEmpty ? "Copy the whole log to the clipboard"
-                             : "Copy the filtered log to the clipboard")
-        .disabled(shown.isEmpty)
-        .animation(Motion.state(reduceMotion), value: copied)
-    }
-
-    /// Put the shown lines (ANSI-stripped, so it pastes as plain text) on the clipboard and flash the
-    /// checkmark for ~1.3s.
-    private func copyAll(_ shown: [String]) {
-        let text = shown.map(\.strippedANSI).joined(separator: "\n")
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-
-        copied = true
-        resetCopied?.cancel()
-        resetCopied = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_300_000_000)
-            guard !Task.isCancelled else { return }
-            copied = false   // animated by the button's own `.animation(value: copied)`
-        }
     }
 }
 

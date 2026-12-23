@@ -8,7 +8,6 @@ struct AudioOutputDevice: Equatable, Sendable {
     let name: String
     /// Core Audio's transport type as a four-character code ("hdmi", "usb ", "bltn", "blue", …).
     let transport: String
-    let channels: Int
     /// The device has a hardware volume the system can set (on its main element, or on every channel).
     let hasVolume: Bool
     /// The device has a hardware mute switch.
@@ -50,18 +49,15 @@ enum AudioOutput {
 
     /// The device with this id, if it has output channels.
     static func device(_ id: AudioObjectID) -> AudioOutputDevice? {
-        let channels = outputChannelCount(id)
-        guard channels > 0, let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
+        guard outputChannelCount(id) > 0, let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
         return AudioOutputDevice(
             id: id, uid: uid, name: string(id, kAudioObjectPropertyName) ?? uid,
             transport: fourCC(uint32(id, kAudioDevicePropertyTransportType) ?? 0),
-            channels: channels,
             hasVolume: !settableElements(id, kAudioDevicePropertyVolumeScalar).isEmpty,
             hasMute: !settableElements(id, kAudioDevicePropertyMute).isEmpty)
     }
 
     /// The device with this UID.
-    static func device(uid: String) -> AudioOutputDevice? { allOutputs().first { $0.uid == uid } }
 
     // MARK: Hardware volume and mute
 

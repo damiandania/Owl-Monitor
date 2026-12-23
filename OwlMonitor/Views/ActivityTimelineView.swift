@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Body of the Activity card's timeline accordion: whole-machine CPU / Memory / Swap as one live
-/// line chart over the last ~5 minutes, from `SystemSampler.history`. Isolated in its own view so
-/// its ~2 Hz refresh invalidates only this subtree, not the rest of the Activity card.
+/// line chart over the last ~10 minutes, from `SystemSampler.history`. Isolated in its own view so
+/// its refresh every 2 s invalidates only this subtree, not the rest of the Activity card.
 struct ActivityTimelineView: View {
     let sampler: SystemSampler
 

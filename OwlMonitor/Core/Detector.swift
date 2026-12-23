@@ -12,7 +12,6 @@ enum Detector {
         var workerCommand: String?
         /// Optional command to serve the production build (`preview` / `start`), `nil` when none.
         var previewCommand: String?
-        var port: Int?
     }
 
     /// Whether `path` is an existing directory that actually holds a launchable JS/TS project — a
@@ -26,17 +25,19 @@ enum Detector {
         return manifests.contains { fm.fileExists(atPath: path + "/" + $0) }
     }
 
+    /// Package manager by lockfile / config (most common managers in use today).
+    static func packageManager(path: String) -> PackageManager {
+        func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: path + "/" + file) }
+        if has("bun.lockb") || has("bun.lock") { return .bun }
+        if has("pnpm-lock.yaml") { return .pnpm }
+        if has("yarn.lock") { return .yarn }
+        if has("deno.lock") || has("deno.json") || has("deno.jsonc") { return .deno }
+        return .npm
+    }
+
     static func detect(path: String) -> Result {
         let fm = FileManager.default
-
-        // Package manager by lockfile / config (most common managers in use today).
-        let pm: PackageManager
-        if fm.fileExists(atPath: path + "/bun.lockb") || fm.fileExists(atPath: path + "/bun.lock") { pm = .bun }
-        else if fm.fileExists(atPath: path + "/pnpm-lock.yaml") { pm = .pnpm }
-        else if fm.fileExists(atPath: path + "/yarn.lock") { pm = .yarn }
-        else if fm.fileExists(atPath: path + "/deno.lock") || fm.fileExists(atPath: path + "/deno.json")
-                 || fm.fileExists(atPath: path + "/deno.jsonc") { pm = .deno }
-        else { pm = .npm }
+        let pm = packageManager(path: path)
 
         // Parse package.json deps (framework detection), and the runnable scripts/tasks.
         var deps: [String: String] = [:]
@@ -66,19 +67,9 @@ enum Detector {
         else if scripts["dev"] != nil || scripts["start"] != nil { framework = .node }
         else { framework = .unknown }
 
-        // Dev command: prefer a "dev" script, else "start", else a framework default.
-        let devCommand: String
-        if scripts["dev"] != nil { devCommand = "\(pm.runScriptPrefix) dev" }
-        else if scripts["start"] != nil { devCommand = "\(pm.runScriptPrefix) start" }
-        else { devCommand = "\(pm.runScriptPrefix) dev" }
-
-        let buildCommand: String? = scripts["build"] != nil ? "\(pm.runScriptPrefix) build" : nil
-        let workerCommand = self.workerScript(in: scripts).map { "\(pm.runScriptPrefix) \($0)" }
-        let previewCommand = self.previewScript(in: scripts).map { "\(pm.runScriptPrefix) \($0)" }
-
-        return Result(packageManager: pm, framework: framework,
-                      devCommand: devCommand, buildCommand: buildCommand,
-                      workerCommand: workerCommand, previewCommand: previewCommand, port: nil)
+        let c = commands(scripts: scripts, packageManager: pm)
+        return Result(packageManager: pm, framework: framework, devCommand: c.dev, buildCommand: c.build,
+                      workerCommand: c.worker, previewCommand: c.preview)
     }
 
     /// The script that serves the production build, if any: a `preview` script (Vite/Nuxt/Astro/…),
@@ -134,7 +125,11 @@ enum Detector {
     /// Dev/build commands for an explicit package manager, preserving the project's scripts.
     /// Used when the user overrides the package manager in the server config.
     static func commands(path: String, packageManager pm: PackageManager) -> (dev: String, build: String?, worker: String?, preview: String?) {
-        let scripts = self.scripts(path: path, packageManager: pm)
+        commands(scripts: scripts(path: path, packageManager: pm), packageManager: pm)
+    }
+
+    /// Dev command: a "dev" script, else "start", else the framework default (`dev`).
+    private static func commands(scripts: [String: String], packageManager pm: PackageManager) -> (dev: String, build: String?, worker: String?, preview: String?) {
         let dev: String
         if scripts["dev"] != nil { dev = "\(pm.runScriptPrefix) dev" }
         else if scripts["start"] != nil { dev = "\(pm.runScriptPrefix) start" }
@@ -143,14 +138,5 @@ enum Detector {
         let worker = workerScript(in: scripts).map { "\(pm.runScriptPrefix) \($0)" }
         let preview = previewScript(in: scripts).map { "\(pm.runScriptPrefix) \($0)" }
         return (dev, build, worker, preview)
-    }
-
-    /// Reasonable default heap (GB) for a framework's dev server.
-    static func defaultMemoryGB(for framework: Framework) -> Int {
-        switch framework {
-        case .nuxt, .next, .angular: return 8
-        case .astro, .vite, .sveltekit, .remix, .solid, .qwik: return 4
-        case .express, .node, .unknown: return 2
-        }
     }
 }

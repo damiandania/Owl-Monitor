@@ -71,7 +71,7 @@ final class Notifier {
         }
         if let pid = item.projectID { content.threadIdentifier = pid.uuidString }   // group per project
         if let categoryID = item.action.categoryIdentifier { content.categoryIdentifier = categoryID }
-        content.userInfo = ["projectID": item.projectID?.uuidString ?? "", "action": item.action.rawValue]
+        content.userInfo = ["projectID": item.projectID?.uuidString ?? ""]
         let request = UNNotificationRequest(identifier: item.id.uuidString, content: content, trigger: nil)
         deliver(request)
     }

@@ -40,16 +40,10 @@ struct GlobalTerminalView: View {
         return result
     }
 
-    /// The selected tab, falling back to the first when the stored selection is gone (e.g. closed).
-    private var selectedID: String? {
-        let ids = tabs.map(\.id)
-        if let sel = app.selectedTerminalID, ids.contains(sel) { return sel }
-        return ids.first
-    }
-
     var body: some View {
         let tabs = tabs
-        let sel = selectedID
+        // Falls back to the first tab when the stored selection is gone (e.g. closed).
+        let sel = tabs.first { $0.id == app.selectedTerminalID }?.id ?? tabs.first?.id
         VStack(spacing: 10) {
             // The tabs are navigation controls, so they — and only they in this card — are Liquid
             // Glass: one container, so neighbouring capsules blend and morph as tabs come and go.
@@ -114,11 +108,21 @@ struct GlobalTerminalView: View {
         case .pressure:
             ScrollView { PressureSuggestionsView().frame(maxWidth: .infinity, alignment: .leading) }
         case .control(let c):
-            LogPaneView(lines: c.logLines(),
-                        footer: c.timerMode.map { AnyView(RunTimerBar(mode: $0)) },
-                        terminalTheme: app.settings.terminalTheme)
+            ControlPane(control: c)
         case .claude(let row):
             ClaudeShellPane(shell: row, onStop: { pendingKill = row })
+        }
+    }
+
+    /// A run-control's log. Its own view, so a line of output redraws the pane and not the tab strip.
+    private struct ControlPane: View {
+        @Environment(AppState.self) private var app
+        let control: RunControl
+
+        var body: some View {
+            LogPaneView(lines: control.logLines(),
+                        footer: control.timerMode.map { AnyView(RunTimerBar(mode: $0)) },
+                        terminalTheme: app.settings.terminalTheme)
         }
     }
 

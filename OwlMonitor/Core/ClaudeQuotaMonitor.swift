@@ -105,7 +105,7 @@ final class ClaudeQuotaMonitor {
     nonisolated private static func probe() async -> ProbeResult {
         let delaysNs: [UInt64] = [0, 4_000_000_000, 10_000_000_000]
         var last: ProbeResult = .failure(.unavailable)
-        for (i, delay) in delaysNs.enumerated() {
+        for delay in delaysNs {
             if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
             guard let r = run("claude -p '/usage' --strict-mcp-config") else { continue }
             let result = classify(out: r.out, err: r.err, code: r.code)
@@ -115,7 +115,6 @@ final class ClaudeQuotaMonitor {
             case .failure(.signedOut):      return result            // definitive — surface it now
             case .failure:                  last = result            // hollow/unknown — retry
             }
-            _ = i
         }
         // Every primary attempt came back hollow. Ask the dedicated subcommand WHY — it reveals an
         // expired login that `-p '/usage'` hid, and (if auth is actually fine) may even return the
@@ -288,15 +287,12 @@ final class CodexQuotaMonitor {
     private static let healthyInterval: TimeInterval = 10 * 60
     private static let retryInterval: TimeInterval = 2 * 60
 
-    /// Starts the monitor only if it isn't running yet — for callers that ask often (the CLI) and must
-    /// not spawn a Codex process per request.
-    func ensureRunning() { if timer == nil { activate() } }
-
-    /// Starts the on-demand monitor (called when the user switches the notch to GPT) and immediately
-    /// obtains a fresh value, so the first click never waits for a background polling interval.
-    func activate() {
-        refresh()
+    /// Starts the on-demand monitor and immediately obtains a fresh value, so the first switch to GPT
+    /// never waits for a background polling interval. Does nothing once it runs: callers that ask often
+    /// (the CLI) must not spawn a Codex process per request.
+    func ensureRunning() {
         guard timer == nil else { return }
+        refresh()
         scheduleTimer(interval: Self.healthyInterval)
     }
 
@@ -328,8 +324,8 @@ final class CodexQuotaMonitor {
         let wasHealthy = status == .ok
         status = newStatus
         let nowHealthy = newStatus == .ok
-        // Only re-arm once the monitor is actually running (activate() started it); before that the
-        // timer is nil and the next activate() schedules it.
+        // Only re-arm once the monitor is actually running (ensureRunning() started it); before
+        // that the timer is nil and ensureRunning() schedules it.
         if timer != nil, nowHealthy != wasHealthy {
             scheduleTimer(interval: nowHealthy ? Self.healthyInterval : Self.retryInterval)
         }

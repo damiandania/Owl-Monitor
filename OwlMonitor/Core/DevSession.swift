@@ -50,7 +50,6 @@ final class DevSession {
     }
 
     private let maxLogLines = 2000
-    private let trimSlack = 200
     private var lineBuffer = LineBuffer()
     private var process: SpawnedProcess?
     private var graceTask: Task<Void, Never>?
@@ -66,12 +65,11 @@ final class DevSession {
     private var tick = 0
     /// Cached session-tree membership: enumerating it means a getsid() scan over every pid on the
     /// machine, and the tree churns slowly after launch — so it's refreshed every few ticks
-    /// (`treeRefreshTicks`), not per 1 s sample. Dead pids in between just read as invalid stats.
+    /// (`treeRefreshTicks`), not per sample. Dead pids in between just read as invalid stats.
     private var treePids: [pid_t] = []
     private let treeRefreshTicks = 5
     private var prevTreeCPUns: Int64 = 0
     private var prevWall: UInt64 = 0
-    private var prevSysTicks: dm_cpu_ticks?
 
     // Health & recycle (P3)
     private var healthTask: Task<Void, Never>?
@@ -232,21 +230,8 @@ final class DevSession {
         stdinFD = proc.stdinFD
         process = proc
 
-        let stream = proc.chunks   // captured by the consume task; does NOT retain `proc`
-        consumeTask = Task { @MainActor [weak self, weak proc] in
-            for await chunk in stream {
-                guard let self else { continue }
-                switch chunk {
-                case .data(let data): self.ingest(data)
-                // THIS stream's process, never `self.process`: after a recycle or crash restart, the
-                // old stream's EOF can land once the NEW process is already current — and cancelling
-                // the new reader closed the relaunched server's pipe, killing it with SIGPIPE (exit
-                // 13) on its next write. A fixed pre-relaunch delay used to hide the race.
-                case .eof: proc?.cancelReader()
-                case .exit(let code): self.handleExit(code: code)
-                }
-            }
-        }
+        consumeTask = proc.consume(onData: { [weak self] in self?.ingest($0) },
+                                   onExit: { [weak self] in self?.handleExit(code: $0) })
 
         // Warm-up safety net: many dev servers print "Local:" long before HTTP is ready
         // (e.g. MiddleSpace ~25s of Vite compile). We do NOT recycle during warm-up; only the
@@ -411,14 +396,6 @@ final class DevSession {
     /// `lineBuffer`, so output arriving mid-line keeps flowing correctly.
     func clearLog() { logLines.removeAll() }
 
-    /// Send a line of input to the running dev server's stdin.
-    func sendInput(_ text: String) {
-        guard stdinFD >= 0 else { return }
-        let line = text + "\n"
-        _ = line.withCString { ptr in write(stdinFD, ptr, strlen(ptr)) }
-        append(line: "> \(text)")
-    }
-
     private func closeStdin() {
         if stdinFD >= 0 { close(stdinFD); stdinFD = -1 }
     }
@@ -490,14 +467,11 @@ final class DevSession {
 
     /// Append a whole chunk's lines as ONE observable mutation and ONE file write — `logLines` is
     /// observed, so per-line appends would re-render every observing view once per line during
-    /// chatty output. Trimming keeps some slack and cuts in chunks: `removeFirst` is O(count) and
-    /// shifts every kept row's ForEach offset, so doing it per line is quadratic-ish at the cap.
+    /// chatty output.
     private func append(lines: [String]) {
         guard !lines.isEmpty else { return }
         logLines.append(contentsOf: lines)
-        if logLines.count > maxLogLines + trimSlack {
-            logLines.removeFirst(logLines.count - maxLogLines)
-        }
+        logLines.trimLog(to: maxLogLines)
         if let data = lines.map({ $0.strippedANSI + "\n" }).joined().data(using: .utf8) {
             logFile?.write(data)
         }
@@ -634,7 +608,6 @@ final class DevSession {
     private func startSampling() {
         prevTreeCPUns = 0
         prevWall = 0
-        prevSysTicks = nil
         tick = 0
         treePids.removeAll()
         history.removeAll()
@@ -674,30 +647,7 @@ final class DevSession {
         prevTreeCPUns = treeCPUns
         prevWall = now
 
-        var ticks = dm_cpu_ticks()
-        _ = dm_system_cpu_ticks(&ticks)
-        var sysCPU = 0.0
-        if let prev = prevSysTicks {
-            let dTotal = Double(ticks.total &- prev.total)
-            let dIdle = Double(ticks.idle &- prev.idle)
-            if dTotal > 0 { sysCPU = max(0, min(100, (1 - dIdle / dTotal) * 100)) }
-        }
-        prevSysTicks = ticks
-
-        var mem = dm_mem_info()
-        _ = dm_system_mem(&mem)
-
-        let point = MetricPoint(
-            id: tick,
-            systemCPU: sysCPU,
-            systemMemUsed: Double(mem.used),
-            systemMemTotal: Double(mem.total),
-            treeCPU: treeCPU,
-            treeMem: Double(treeMem),
-            buildCPU: 0,
-            orphanCPU: 0,
-            loadAvg: dm_load_avg()
-        )
+        let point = MetricPoint(id: tick, treeCPU: treeCPU, treeMem: Double(treeMem))
         tick += 1
         history.append(point)
         if history.count > maxHistory {
@@ -777,6 +727,13 @@ final class DevSession {
         }
     }
 
+    /// Ephemeral and uncached: a page fetched every few seconds only to see if it answers isn't worth keeping.
+    private static let probeSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     private static func probe(port: Int, path: String = "/", timeout: TimeInterval) async -> Bool {
         // Use "localhost" (not 127.0.0.1): many dev servers bind IPv6 [::1] only, so an IPv4-only
         // probe gets "connection refused" and the server appears stuck in "Launching" forever.
@@ -788,7 +745,7 @@ final class DevSession {
         req.timeoutInterval = timeout
         req.httpMethod = "GET"
         do {
-            _ = try await URLSession.shared.data(for: req)
+            _ = try await probeSession.data(for: req)
             return true
         } catch {
             return false

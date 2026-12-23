@@ -19,7 +19,7 @@ struct ProcessRow: Identifiable, Sendable, Equatable {
     var isSystem = false         // a macOS system/Apple process (executable under /System, /usr/libexec, …)
 }
 
-/// Samples ALL system processes (~2 Hz) and exposes the top consumers, like Activity Monitor.
+/// Samples ALL system processes (every 2 s) and exposes the top consumers, like Activity Monitor.
 @MainActor
 @Observable
 final class SystemSampler {
@@ -41,13 +41,13 @@ final class SystemSampler {
     /// The Claude Code shells/monitors among the current rows — reassigned ONLY when membership
     /// (pids/names) changes, never on a plain metrics tick. `@Observable` fires on every willSet,
     /// so views that just need "which shells exist" (the terminal tabs, the root layout) would
-    /// otherwise re-evaluate at 2 Hz; against this list they re-evaluate only when a shell actually
+    /// otherwise re-evaluate every 2 s; against this list they re-evaluate only when a shell actually
     /// appears, renames or exits. Live per-shell CPU/mem still comes from `processes`.
     private(set) var claudeShells: [ProcessRow] = []
     var hasClaudeShells: Bool { !claudeShells.isEmpty }
 
-    /// Rolling whole-machine timeline for the Activity charts — one point per sample (~2 Hz), capped
-    /// at `maxHistory` (~5 min). Appended only once we have a real CPU delta, so the first tick's
+    /// Rolling whole-machine timeline for the Activity charts — one point per sample (every 2 s), capped
+    /// at `maxHistory` (~10 min). Appended only once we have a real CPU delta, so the first tick's
     /// placeholder 0 never shows as a spike. `@Observable` is per-property, so appends here don't
     /// invalidate views that read only the instantaneous meters.
     private(set) var history: [SystemMetricPoint] = []
@@ -843,5 +843,15 @@ final class SystemSampler {
         let nameParts = parts.prefix { !($0.first?.isNumber ?? false) }
         let name = nameParts.joined(separator: "-")
         return name.isEmpty ? nil : name
+    }
+}
+
+extension SystemSampler {
+    /// The current rows as the resource advisor takes them.
+    var advisorProcs: [ResourceAdvisor.Proc] {
+        processes.map {
+            .init(pid: $0.id, name: $0.name, cpuPerCore: $0.cpuPerCore,
+                  memMB: $0.memBytes / 1_048_576, managedDev: $0.isDevServer)
+        }
     }
 }

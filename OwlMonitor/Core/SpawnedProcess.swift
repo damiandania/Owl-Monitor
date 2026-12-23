@@ -74,6 +74,26 @@ final class SpawnedProcess {
                               readSource: reader, exitSource: watcher)
     }
 
+    /// Deliver the output and the exit code to `onData` / `onExit` on the main actor, until the process is
+    /// released. The task holds the process weakly, and on EOF cancels THIS stream's reader, never the
+    /// owner's current process: after a recycle or crash restart, the old stream's EOF can land once the
+    /// NEW process is already current — and cancelling the new reader closed the relaunched server's
+    /// pipe, killing it with SIGPIPE (exit 13) on its next write.
+    @MainActor
+    func consume(onData: @escaping @MainActor (Data) -> Void,
+                 onExit: @escaping @MainActor (Int32) -> Void) -> Task<Void, Never> {
+        let stream = chunks   // captured by the task; does NOT retain the process
+        return Task { @MainActor [weak self] in
+            for await chunk in stream {
+                switch chunk {
+                case .data(let data): onData(data)
+                case .eof: self?.cancelReader()
+                case .exit(let code): onExit(code)
+                }
+            }
+        }
+    }
+
     /// Stop streaming output (cancels the read source, which closes the pipe fd). Idempotent.
     /// Used on `.eof`, when the child has closed its output but not yet exited.
     func cancelReader() {
@@ -88,5 +108,13 @@ final class SpawnedProcess {
         readSource?.cancel()
         readSource = nil
         exitSource = nil
+    }
+}
+
+extension Array where Element == String {
+    /// Keep the last `limit` lines of a log. Trims with slack, in chunks: `removeFirst` is O(count) and
+    /// shifts every kept row's offset, so doing it per line is quadratic-ish at the cap.
+    mutating func trimLog(to limit: Int) {
+        if count > limit + 200 { removeFirst(count - limit) }
     }
 }

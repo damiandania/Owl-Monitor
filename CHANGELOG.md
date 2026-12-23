@@ -46,6 +46,12 @@ versions use [SemVer](https://semver.org/).
   end where the binary's name ends.
 
 ### Changed
+- **Simplified the code, with no change in what the app does.** Removed code nothing used (unread
+  per-session metrics, terminal input no view offered, two images, 17 strings), and shared what was
+  written several times (the capped log files, the runners' output loop, the settings bindings, the kill
+  confirmation, the Keep Awake durations, the CLI replies). Less background work: the notch bar's timer
+  stops while the bar is hidden, the branch and diff readings pause while another app is in front, and
+  `owl-monitor activity -f` only reads the file when it changed.
 - **Every window reviewed against the design guide.** Ending a process Owl Monitor didn't start asks first.
   The sidebar shows starting, failing and failed servers by shape as well as colour. Claude's shells are no
   longer red. Doctor marks severity with a symbol, and it and History can be resized. Environment

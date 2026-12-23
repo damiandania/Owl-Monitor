@@ -10,6 +10,24 @@ import IOKit.pwr_mgt
 @MainActor
 @Observable
 final class SleepGuard {
+    /// A duration the app offers. One list for the toolbar cup, the menu bar and the drop-down panel.
+    struct Choice: Identifiable, Sendable {
+        let name: LocalizedStringResource
+        /// For the panel's narrow buttons.
+        let short: String
+        /// nil = until turned off.
+        let seconds: TimeInterval?
+        var id: String { short }
+    }
+
+    static let choices = [
+        Choice(name: "15 Minutes", short: "15m", seconds: 15 * 60),
+        Choice(name: "30 Minutes", short: "30m", seconds: 30 * 60),
+        Choice(name: "1 Hour", short: "1h", seconds: 60 * 60),
+        Choice(name: "2 Hours", short: "2h", seconds: 2 * 60 * 60),
+        Choice(name: "Indefinitely", short: "∞", seconds: nil),
+    ]
+
     private(set) var isActive = false
     /// When the guard will turn itself off; nil while active means "indefinitely".
     private(set) var activeUntil: Date?

@@ -27,11 +27,6 @@ final class VolumeController {
     private(set) var mode: Mode = .off
     private(set) var reason: String? = "starting"
     private(set) var device: AudioOutputDevice?
-    /// When the user last changed the volume or mute.
-    private(set) var lastChangeAt: Date?
-    /// Bumped whenever the level changes, so views that read the volume redraw.
-    private(set) var revision = 0
-
 
     @ObservationIgnored private unowned let app: AppState
     @ObservationIgnored private let engine = SoftwareVolumeEngine()
@@ -39,9 +34,7 @@ final class VolumeController {
     @ObservationIgnored private var chain: Task<Void, Never>?
     @ObservationIgnored private var debounce: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
-    @ObservationIgnored private var systemListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     @ObservationIgnored private var rateListener: (AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
-    @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     /// Hardware volume to restore on unmute, for a device with a volume but no mute switch (mute = volume 0).
     @ObservationIgnored private var volumeBeforeMute: [String: Float] = [:]
     /// The macOS permission prompt is on screen.
@@ -101,15 +94,13 @@ final class VolumeController {
                 Task { @MainActor in isDefault ? self?.defaultOutputChanged() : self?.audioSetupChanged() }
             }
             let object = AudioObjectID(kAudioObjectSystemObject)
-            if AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block) == noErr {
-                systemListeners.append((object, address, block))
-            }
+            AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block)
         }
         let workspace = NSWorkspace.shared.notificationCenter
-        observers.append((workspace, workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.suspendForSleep() }
-        }))
-        observers.append((workspace, workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+        }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             // Rebuild only once the display link has settled (performRefresh waits for it): opening HDMI audio
             // 2 s after a wake from hibernation is what wedged the display-audio driver until a reboot.
             Task { @MainActor in
@@ -119,26 +110,26 @@ final class VolumeController {
                 self.syncDisplayState()
                 self.scheduleRefresh(after: .seconds(VolumeEngineGuard.displaySettle + 2))
             }
-        }))
+        }
         // The permission can be flipped in System Settings; pick it up when the user comes back.
         let center = NotificationCenter.default
-        observers.append((center, center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.scheduleRefresh() }
-        }))
+        }
         // Display asleep: the link to an HDMI monitor goes down, so the engine's I/O pauses whatever is playing
         // (the sleeping monitor can't play it anyway) and resumes only once the woken link has settled.
         for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
-            observers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.screensChanged(asleep: asleep) }
-            }))
+            }
         }
         // Screen locked: pause at once if nothing plays (no 30 s grace). Not when music plays — locking must not
         // stop it, and without the engine it would come out at full volume.
         let distributed = DistributedNotificationCenter.default()
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
-            observers.append((distributed, distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+            distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.lockChanged(locked: locked) }
-            }))
+            }
         }
         // System sleep: tear the engine down BEFORE the Mac sleeps (IOKit waits for us; NSWorkspace doesn't).
         let observer = SystemPowerObserver { [weak self] in self?.prepareForSystemSleep() }
@@ -188,7 +179,7 @@ final class VolumeController {
             if self.engine.isRunning, id != self.engine.outputID {
                 self.note("the default output changed (device \(self.engine.outputID) → \(id.map(String.init) ?? "none")) — stopping the engine before re-evaluating")
                 await self.stopEngine()
-                if self.mode == .software { self.mode = .off; self.reason = "starting"; self.revision += 1 }
+                if self.mode == .software { self.mode = .off; self.reason = "starting" }
             }
             self.failures = 0
             self.lastSignature = ""      // always re-evaluate, even if the device list looks the same
@@ -353,7 +344,6 @@ final class VolumeController {
         if newMode != .software, engine.isRunning { await stopEngine() }
         mode = newMode
         reason = newReason
-        revision += 1
     }
 
     /// A volume COMMAND is consent to the software volume: on an output with no volume of its own, the first
@@ -440,7 +430,6 @@ final class VolumeController {
             engineQueue.async { engine.pause(); once.run { continuation.resume() } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { once.run { continuation.resume() } }
         }
-        revision += 1
     }
 
     /// Resume a paused engine on its queue. False if it didn't tick in time (the caller rebuilds or stops).
@@ -455,7 +444,6 @@ final class VolumeController {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { once.run { continuation.resume(returning: false) } }
         }
-        revision += 1
         return ok
     }
 
@@ -573,7 +561,6 @@ final class VolumeController {
         note(finished ? "system going to sleep — engine stopped first" : "system going to sleep — the engine stop didn't finish in 4 s", watchdog: true)
         mode = .off
         reason = "sleeping"
-        revision += 1
     }
 
     private func tick() async {
@@ -669,7 +656,7 @@ final class VolumeController {
         if engine.isIOActive || !engine.isRunning || mode != .software {
             // Pause didn't take (or the assertion isn't the engine's I/O): tear it all down and start clean.
             await stopEngine()
-            if mode == .software { mode = .off; reason = "starting"; revision += 1 }
+            if mode == .software { mode = .off; reason = "starting" }
             scheduleRefresh(after: .seconds(2))
         }
     }
@@ -805,8 +792,6 @@ final class VolumeController {
             app.persistSettings()
             engine.setGain(currentGain)
         }
-        lastChangeAt = Date()
-        revision += 1
         let shown = level()
         if mode == .software {
             // macOS 26+ draws no overlay for an output without a volume of its own: draw ours.

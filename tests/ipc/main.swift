@@ -19,13 +19,13 @@ chk(bi.ready == true && bi.url == "http://localhost:3000/" && bi.pid == 42 && bi
     "IPCServerInfo structured fields preserved")
 
 // 2) IPCRequest roundtrip.
-guard let encReq = try? JSONEncoder().encode(IPCRequest(cmd: "up", path: "/proj", name: nil, gb: 8, all: nil)),
+guard let encReq = try? JSONEncoder().encode(IPCRequest(cmd: "up", path: "/proj", gb: 8)),
       let backReq = try? JSONDecoder().decode(IPCRequest.self, from: encReq) else { print("FAIL ipc: IPCRequest roundtrip"); exit(1) }
 chk(backReq.cmd == "up" && backReq.path == "/proj" && backReq.gb == 8, "IPCRequest roundtrip")
 
 // 2b) The fields added for external clients (awake / quota / icons) round-trip, and a payload from an
 // older peer that doesn't carry them still decodes.
-let awakeReq = IPCRequest(cmd: "awake", path: nil, name: nil, gb: nil, all: nil, sub: "add", minutes: 30, json: true, refresh: nil)
+let awakeReq = IPCRequest(cmd: "awake", sub: "add", minutes: 30, json: true)
 if let d = try? JSONEncoder().encode(awakeReq), let b = try? JSONDecoder().decode(IPCRequest.self, from: d) {
     chk(b.cmd == "awake" && b.sub == "add" && b.minutes == 30 && b.json == true && b.refresh == nil, "IPCRequest awake fields round-trip")
 } else { chk(false, "IPCRequest awake fields round-trip") }

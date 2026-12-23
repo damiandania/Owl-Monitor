@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// App-wide settings (the gear at the bottom of the sidebar). Persisted under Application Support.
+/// App-wide settings (the Settings window). Persisted under Application Support.
 struct AppSettings: Codable, Sendable, Equatable {
     /// App display name of the browser used by "Open" (e.g. "Google Chrome"); nil = system default.
     var browser: String?

@@ -69,7 +69,6 @@ final class SoftwareVolumeEngine: @unchecked Sendable {
     var heartbeat: UInt32 { lock.withLock { vol.map { dm_vol_callbacks($0) } ?? 0 } }
 
     /// Output peak since the last call (diagnostics).
-    func takePeak() -> Float { lock.withLock { vol.map { dm_vol_take_peak($0) } ?? 0 } }
 
     /// Peak of what the tap delivered since the last call, before the gain.
     func takeInputPeak() -> Float { lock.withLock { vol.map { dm_vol_take_input_peak($0) } ?? 0 } }

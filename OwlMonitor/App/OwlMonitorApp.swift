@@ -200,11 +200,9 @@ struct ServerCommands: Commands {
                 Button("Turn Off") { app.sleepGuard.disable() }
                     .disabled(!app.sleepGuard.isActive)
                 Divider()
-                Button("15 Minutes") { app.sleepGuard.enable(for: 15 * 60) }
-                Button("30 Minutes") { app.sleepGuard.enable(for: 30 * 60) }
-                Button("1 Hour") { app.sleepGuard.enable(for: 60 * 60) }
-                Button("2 Hours") { app.sleepGuard.enable(for: 2 * 60 * 60) }
-                Button("Indefinitely") { app.sleepGuard.enable(for: nil) }
+                ForEach(SleepGuard.choices) { option in
+                    Button(option.name) { app.sleepGuard.enable(for: option.seconds) }
+                }
             }
 
             Divider()

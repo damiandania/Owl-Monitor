@@ -245,7 +245,7 @@ OwlMonitor/
   Views/      RootSplitView, DashboardView, GlobalTerminalView, MenuBarView,
               QuotaHUD (the notch bar), ActivityView, Components/Motion (the motion system),
               ProcessTableView, BrandMark, settings + Claude sheets
-  Resources/  Assets.xcassets (AppIcon + OwlLogo + skull + github), Info.plist
+  Resources/  Assets.xcassets (AppIcon + OwlLogo + skull), Info.plist
 owl-monitor/  CLI target (IPC client, robust arg parsing in ArgParse.swift)
 brand/        The artwork: app-icon.png (the icon), mini-logo-light/dark.svg (the in-app
               OwlLogo, one per appearance), Logo-light/dark.png (the full mark, for docs),

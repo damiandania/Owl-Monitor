@@ -75,30 +75,12 @@ final class WorkerRunner {
         stdinFD = proc.stdinFD
         process = proc
 
-        let stream = proc.chunks   // captured by the consume task; does NOT retain `proc`
-        consumeTask = Task { @MainActor [weak self, weak proc] in
-            for await chunk in stream {
-                guard let self else { continue }
-                switch chunk {
-                case .data(let data): self.ingest(data)
-                // This stream's own process, never `self.process` — see DevSession.start.
-                case .eof: proc?.cancelReader()
-                case .exit(let code): self.finish(code: code)
-                }
-            }
-        }
+        consumeTask = proc.consume(onData: { [weak self] in self?.ingest($0) },
+                                   onExit: { [weak self] in self?.finish(code: $0) })
     }
 
     /// Clear the on-screen log (⌘K). In-memory only — the on-disk log is left intact.
     func clearLog() { logLines.removeAll() }
-
-    /// Send a line of input to the running worker's stdin (some workers accept commands).
-    func sendInput(_ text: String) {
-        guard stdinFD >= 0 else { return }
-        let line = text + "\n"
-        _ = line.withCString { ptr in write(stdinFD, ptr, strlen(ptr)) }
-        append(line: "> \(text)")
-    }
 
     private func closeStdin() {
         if stdinFD >= 0 { close(stdinFD); stdinFD = -1 }
@@ -125,19 +107,12 @@ final class WorkerRunner {
         let fresh = lineBuffer.ingest(data).filter { !LogNoise.isShellNoise($0.strippedANSI) }
         guard !fresh.isEmpty else { return }
         logLines.append(contentsOf: fresh)
-        trimLog()
+        logLines.trimLog(to: maxLogLines)
     }
 
     private func append(line: String) {
         logLines.append(line)
-        trimLog()
-    }
-
-    /// Trim with slack, in chunks — a per-line removeFirst is O(count) each time at the cap.
-    private func trimLog() {
-        if logLines.count > maxLogLines + 200 {
-            logLines.removeFirst(logLines.count - maxLogLines)
-        }
+        logLines.trimLog(to: maxLogLines)
     }
 
     private func finish(code: Int32) {

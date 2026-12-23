@@ -33,7 +33,7 @@ final class AppState {
     /// or "w:<projectID>" (worker).
     var selectedTerminalID: String?
 
-    /// App-wide settings (browser, analysis model, …) — the gear at the bottom of the sidebar.
+    /// App-wide settings (browser, analysis model, …) — the Settings window.
     var settings: AppSettings
 
     /// Locale the UI renders in: the chosen language, or the system locale for "system". Applied as a
@@ -185,41 +185,6 @@ final class AppState {
         return projects.first { $0.id == id }
     }
 
-    /// Aggregate health for the menu-bar status glyph across EVERY supervised process (dev servers,
-    /// previews, workers, builds), by priority: red (any failed OR stopped) > orange (any starting /
-    /// building) > green (any running) > idle (none).
-    enum ServerHealth { case idle, green, orange, red }
-    var serversHealth: ServerHealth {
-        var orange = false, green = false
-        // Dev servers + previews (both DevSessions).
-        for s in Array(sessions.values) + Array(previews.values) {
-            switch s.state {
-            case .failed, .stopped:                    return .red
-            case .launching, .recycling, .degraded:    orange = true
-            case .running:                             green = true
-            case .idle:                                break
-            }
-        }
-        for w in workers.values {
-            if w.didCrash || (w.lastExitCode != nil && !w.isRunning) { return .red }   // crashed/stopped
-            if w.isRunning { green = true }
-        }
-        for b in builds.values {
-            if b.isRunning { orange = true }
-            else if let code = b.result, code != 0 { return .red }   // failed or user-stopped
-        }
-        if orange { return .orange }
-        if green { return .green }
-        return .idle
-    }
-
-    /// Whether the selected project's build is currently running (drives the toolbar "Build Running"
-    /// label shown to the left of the build button).
-    var isSelectedBuildRunning: Bool {
-        guard let p = selectedProject else { return false }
-        return build(for: p)?.isRunning ?? false
-    }
-
     // MARK: - Notifications
 
     /// The last 5 notifications (most-recent first) shown in the sidebar feed.
@@ -304,6 +269,9 @@ final class AppState {
         quotaSourceDidChange?()
     }
 
+    /// Every supervised server: the dev servers and the previews (both are `DevSession`s).
+    var servers: [DevSession] { Array(sessions.values) + Array(previews.values) }
+
     /// Physical RAM in whole GB — the ceiling for any injected heap.
     var systemRAMGB: Int { max(1, Int((systemSampler.totalMem / 1_073_741_824).rounded())) }
 
@@ -349,8 +317,7 @@ final class AppState {
     /// with a sibling the way each project's own framework fallback does in isolation. See
     /// `DevSession.start(memoryGB:reservedPorts:)`.
     private func reservedPorts(excluding projectID: Project.ID) -> Set<Int> {
-        let active = Array(sessions.values) + Array(previews.values)
-        let live = active.filter { $0.project.id != projectID && $0.state.isActive }.compactMap(\.effectivePort)
+        let live = servers.filter { $0.project.id != projectID && $0.state.isActive }.compactMap(\.effectivePort)
         let held = portsHeldForRestore.filter { $0.key != projectID }.values
         return Set(live).union(held)
     }
@@ -442,7 +409,7 @@ final class AppState {
     @discardableResult
     func stopOtherServers(keeping keep: Project?) -> (count: Int, bytes: Double) {
         var count = 0, bytes = 0.0
-        for runner in Array(sessions.values) + Array(previews.values)
+        for runner in servers
         where runner.state.isActive && runner.project.id != keep?.id {
             bytes += runner.history.last?.treeMem ?? 0
             runner.stop(cause: "memory relief" + (keep.map { ": only \($0.name) kept running" } ?? ""))
@@ -462,8 +429,7 @@ final class AppState {
 
     /// How many servers `stopOtherServers(keeping:)` would stop right now (drives its menu item).
     func otherLiveServerCount(keeping keep: Project?) -> Int {
-        (Array(sessions.values) + Array(previews.values))
-            .filter { $0.state.isActive && $0.project.id != keep?.id }.count
+        servers.filter { $0.state.isActive && $0.project.id != keep?.id }.count
     }
 
     // MARK: - Zombie servers
@@ -588,9 +554,6 @@ final class AppState {
         workers[id] = nil
     }
 
-    /// The worker for `project`, if any.
-    func worker(for project: Project) -> WorkerRunner? { workers[project.id] }
-
     // MARK: - Preview (serve the production build)
 
     /// Launch (or no-op) the production-build preview for `project` — a DevSession running the
@@ -622,13 +585,10 @@ final class AppState {
         previews[id] = nil
     }
 
-    /// The preview server for `project`, if any.
-    func preview(for project: Project) -> DevSession? { previews[project.id] }
-
-    // Build orchestration (runBuild, runBuildAndWait + its pause/pressure/autoscale steps, build(for:))
+    // Build orchestration (runBuild, runBuildAndWait + its pause/pressure/autoscale steps)
     // lives in AppState+Builds.swift.
 
-    // Doctor — READ-ONLY AI analyses. The generate/stop/reset + apply/applyAll methods and the
+    // Doctor — READ-ONLY AI analyses. The generate/stop + apply/applyAll methods and the
     // `advice`/`memoryAdvice`/… read shims live in AppState+Doctor.swift; each is backed by one of
     // these jobs (which own the guard/flag/Task lifecycle they used to duplicate). The Doctor's "Live
     // Scan" tab is instead backed by the `liveScan` manager below (it has its own progress lifecycle).
@@ -643,7 +603,7 @@ final class AppState {
     // in PressureManager, created in init(). These shims keep the view-facing API on AppState so the
     // views are unchanged.
     @ObservationIgnored private(set) var pressure: PressureManager!
-    /// The volume control (`owl-monitor volume`, the notch indicator). Follows the default output device.
+    /// The volume control (`owl-monitor volume`, the notch bar). Follows the default output device.
     @ObservationIgnored private(set) var volume: VolumeController!
     /// The same, non-optional, for views (the stored one is assigned in `init`, after `self` exists).
     var volumeController: VolumeController { volume }
@@ -704,8 +664,7 @@ final class AppState {
     /// whether there was one.
     @discardableResult
     func stopServer(rowID: Int32, cause: String) -> Bool {
-        let runners = Array(sessions.values) + Array(previews.values)
-        guard let runner = runners.first(where: { $0.pid == -rowID }) else { return false }
+        guard let runner = servers.first(where: { $0.pid == -rowID }) else { return false }
         runner.stop(cause: cause)
         return true
     }

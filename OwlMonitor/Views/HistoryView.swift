@@ -109,9 +109,7 @@ struct HistoryView: View {
                 }
             }
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString([e.title, e.body].filter { !$0.isEmpty }.joined(separator: "\n"),
-                                               forType: .string)
+                NSPasteboard.copy([e.title, e.body].filter { !$0.isEmpty }.joined(separator: "\n"))
             }
         }
     }

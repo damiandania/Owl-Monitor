@@ -37,7 +37,4 @@ final class AsyncJob<Output> {
 
     /// Cancel the in-flight job, keeping any result already produced.
     func stop() { task?.cancel(); isRunning = false }
-
-    /// Cancel and clear the result.
-    func reset() { stop(); output = nil }
 }

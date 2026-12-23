@@ -150,9 +150,7 @@ final class PressureManager {
         guard !isEvaluating else { return }
         isEvaluating = true
         let s = sampler
-        let procs: [ResourceAdvisor.Proc] = s.processes
-            .map { .init(pid: $0.id, name: $0.name, cpuPerCore: $0.cpuPerCore,
-                         memMB: $0.memBytes / 1_048_576, managedDev: $0.isDevServer) }
+        let procs = s.advisorProcs
         killSuggestions = ResourceAdvisor.heuristicKills(procs: procs)
         // The instant heuristic above refreshes every time; Claude's refinement only every few
         // minutes (see `refinementInterval`).
@@ -183,11 +181,9 @@ final class PressureManager {
     /// Kill a suggested process (red-skull button). The dev-server tree is stopped via the
     /// supervisor; a foreign process gets SIGTERM, escalating to SIGKILL if still alive.
     func killSuggestion(_ rec: ResourceAdvisor.Recommendation) {
-        if rec.action == .stopDevServer || rec.id == -1 {
-            // The suggestion's id is the server's synthetic id (-pid): stop THAT server. Only the
-            // aggregated row (-1) means every one; an id that is gone has already stopped.
-            let cause = "memory pressure: a kill suggestion you accepted"
-            if rec.id == -1 { app.stopAllSessions(cause: cause) } else { app.stopServer(rowID: rec.id, cause: cause) }
+        if rec.managed {
+            // The suggestion's id is the server's synthetic id (-pid); one that is gone has already stopped.
+            app.stopServer(rowID: rec.id, cause: "memory pressure: a kill suggestion you accepted")
         } else if rec.id > 0 {
             AppState.killPid(rec.id)
         }

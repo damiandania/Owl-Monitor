@@ -98,11 +98,9 @@ func runSessionTests() async -> Int {
     let samples = cpuSession.history.count
     let maxTreeCPU = cpuSession.history.map(\.treeCPU).max() ?? 0
     let lastMem = cpuSession.history.last?.treeMem ?? 0
-    let sysMem = cpuSession.history.last?.systemMemTotal ?? 0
     check("metrics: sampler runs", samples >= 2, "samples=\(samples)")
     check("metrics: treeCPU detected", maxTreeCPU > 10, String(format: "max %.0f%%", maxTreeCPU))
     check("metrics: treeMem > 0", lastMem > 0, "\(Int(lastMem / 1_048_576))MB")
-    check("metrics: systemMem read", sysMem > 1_000_000_000, "\(Int(sysMem / 1_048_576))MB")
     cpuSession.stop()
     try? await Task.sleep(for: .seconds(2.6))
 
@@ -232,17 +230,13 @@ func runSessionTests() async -> Int {
     spamSession.stop()
     try? await Task.sleep(for: .seconds(2.6))
 
-    // C8: worker runner — run, stdin round-trip, deliberate stop (≠ crash), and a crash exit code.
+    // C8: worker runner — run, deliberate stop (≠ crash), and a crash exit code.
     let okWorker = WorkerRunner(project: Project(name: "w", path: "/tmp",
-        workerCommand: "sh -c 'echo W_OK; read line; echo GOT_$line; sleep 20'"))
+        workerCommand: "sh -c 'echo W_OK; sleep 20'"))
     okWorker.start(memoryGB: 2)
     try? await Task.sleep(for: .seconds(1.5))
     check("worker: running", okWorker.isRunning)
     check("worker: log captured", okWorker.logLines.contains { $0.contains("W_OK") })
-    okWorker.sendInput("ping")
-    try? await Task.sleep(for: .seconds(1))
-    check("worker: stdin echoed back", okWorker.logLines.contains { $0.contains("GOT_ping") })
-    check("worker: input logged", okWorker.logLines.contains { $0.contains("> ping") })
     okWorker.stop()
     try? await Task.sleep(for: .seconds(3))
     check("worker: stopped", !okWorker.isRunning)

@@ -93,9 +93,9 @@ private enum MenuBarIconMask {
     private static var cache: [String: NSImage] = [:]
 
     static func mask(for project: Project) -> NSImage? {
-        guard let path = ProjectIconView.faviconPath(for: project.path) else { return nil }
+        guard let path = FaviconStore.faviconPath(for: project.path) else { return nil }
         if let hit = cache[path] { return hit }
-        guard let source = ProjectIconView.favicon(for: project.path),
+        guard let source = FaviconStore.favicon(for: project.path),
               let cg = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let n = 36
         var px = [UInt8](repeating: 0, count: n * n * 4)
@@ -193,9 +193,11 @@ final class MenuBarStatusController: NSObject {
         renderedSignature = ""
         refresh()
         // Project states and quota change without telling us; redraw (only on a real change) twice a second.
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        timer.tolerance = 0.1
+        self.timer = timer
     }
 
     private func remove() {
@@ -231,15 +233,14 @@ final class MenuBarStatusController: NSObject {
     }
 
     private func quotaGlyph() -> MenuBarQuotaGlyph {
-        func left(_ used: Int) -> Int { max(0, min(100, 100 - used)) }
         switch appState.shownQuotaSource {
         case .claude:
             return MenuBarQuotaGlyph(source: .claude,
-                                     values: [claudeQuota.fiveHour, claudeQuota.sevenDay].compactMap { $0 }.map(left),
+                                     values: [claudeQuota.fiveHour, claudeQuota.sevenDay].compactMap { $0 }.map(QuotaSource.left),
                                      stale: claudeQuota.isStale, status: claudeQuota.status)
         case .gpt:
             return MenuBarQuotaGlyph(source: .gpt,
-                                     values: (gptQuota.primary ?? gptQuota.secondary).map { [left($0.usedPercent)] } ?? [],
+                                     values: (gptQuota.primary ?? gptQuota.secondary).map { [QuotaSource.left(of: $0.usedPercent)] } ?? [],
                                      stale: gptQuota.isStale, status: gptQuota.status)
         }
     }

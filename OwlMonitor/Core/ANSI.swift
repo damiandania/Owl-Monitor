@@ -88,6 +88,7 @@ enum ANSI {
 extension String {
     /// The string with ANSI escape sequences removed.
     var strippedANSI: String {
-        replacingOccurrences(of: "\u{1b}\\[[0-9;]*[a-zA-Z]", with: "", options: .regularExpression)
+        guard utf8.contains(0x1b) else { return self }   // most lines have none
+        return replacingOccurrences(of: "\u{1b}\\[[0-9;]*[a-zA-Z]", with: "", options: .regularExpression)
     }
 }

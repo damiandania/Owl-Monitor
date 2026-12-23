@@ -141,14 +141,6 @@ struct RootSplitView: View {
 struct KeepAwakeMenu: View {
     @Environment(AppState.self) private var app
 
-    private static let durations: [(label: LocalizedStringKey, seconds: TimeInterval?)] = [
-        ("15 Minutes", 15 * 60),
-        ("30 Minutes", 30 * 60),
-        ("1 Hour", 60 * 60),
-        ("2 Hours", 2 * 60 * 60),
-        ("Indefinitely", nil),
-    ]
-
     private static let diameter: CGFloat = 34   // the height of the sibling toolbar buttons
 
     var body: some View {
@@ -161,9 +153,8 @@ struct KeepAwakeMenu: View {
                 }
             }
             Section("Keep Awake For") {
-                ForEach(Self.durations.indices, id: \.self) { i in
-                    let option = Self.durations[i]
-                    Button(option.label) { guardian.enable(for: option.seconds) }
+                ForEach(SleepGuard.choices) { option in
+                    Button(option.name) { guardian.enable(for: option.seconds) }
                 }
             }
         } label: {
@@ -189,7 +180,8 @@ struct KeepAwakeMenu: View {
     /// The countdown ring: a faint track with the time left over it, draining clockwise from 12 o'clock;
     /// one full ring with no deadline.
     private func ring(activeUntil: Date?, totalDuration: TimeInterval?) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // A hundredth of the ring per redraw: less is under a point of arc, too little to see.
+        TimelineView(.periodic(from: .now, by: max(1, (totalDuration ?? .infinity) / 100))) { context in
             let fraction = SleepGuard.remainingFraction(
                 activeUntil: activeUntil, totalDuration: totalDuration, now: context.date)
             ZStack {

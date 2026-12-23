@@ -37,6 +37,9 @@ struct RunControl: Identifiable {
 
     var id: String { tabID }
     var isBuild: Bool { kind == "build" }
+    /// The tail of the terminal output (ANSI-stripped), shown and copied in the error popover. Reads
+    /// `logLines`, so the same rule applies: only while it's on screen.
+    var errorText: String { logLines().suffix(200).map(\.strippedANSI).joined(separator: "\n") }
     /// The terminal-pane footer: a build-style elapsed+ETA bar, else a plain uptime counter (only
     /// while active).
     var timerMode: RunTimerBar.Mode? {
@@ -125,14 +128,14 @@ extension AppState {
         case .degraded:   return .starting("Unresponsive")
         case .running:    return servingBuild ? .serving(running) : .running(running)
         case .stopped:    return .stopped
-        case .failed:     return .failed(terminalError(s?.logLines))
+        case .failed:     return .failed
         }
     }
 
     private func workerStatus(_ w: WorkerRunner?) -> RunStatus {
         guard let w else { return .idle }
         if w.isRunning { return .running("Running") }
-        if w.didCrash { return .failed(terminalError(w.logLines)) }
+        if w.didCrash { return .failed }
         return w.lastExitCode != nil ? .stopped : .idle
     }
 
@@ -142,13 +145,8 @@ extension AppState {
         if b.wasStopped { return .stopped }          // user cancelled — not a failure
         switch b.result {
         case .some(0): return .done("Complete")
-        case .some:    return .failed(terminalError(b.logLines))
+        case .some:    return .failed
         default:       return .idle
         }
-    }
-
-    /// The tail of a runner's terminal output (ANSI-stripped) — shown/copied in the error popover.
-    private func terminalError(_ lines: [String]?) -> String {
-        (lines ?? []).suffix(200).map(\.strippedANSI).joined(separator: "\n")
     }
 }

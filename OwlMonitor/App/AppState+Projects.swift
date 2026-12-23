@@ -25,8 +25,7 @@ extension AppState {
             buildCommand: d.buildCommand,
             workerCommand: d.workerCommand,
             previewCommand: d.previewCommand,
-            memoryGB: settings.defaultMemoryGB,   // new projects inherit the default-heap setting
-            port: d.port
+            memoryGB: settings.defaultMemoryGB   // new projects inherit the default-heap setting
         )
         projects.append(project)
         selectedProjectID = project.id
@@ -96,14 +95,14 @@ extension AppState {
             undoManager.setActionName(String(localized: "Remove Project"))
         }
         let why = "project removed (\(cause))"
-        sessions[id]?.stop(cause: why); sessions[id] = nil
-        previews[id]?.stop(cause: why); previews[id] = nil
-        builds[id]?.stop(cause: why); builds[id] = nil
-        workers[id]?.stop(cause: why); workers[id] = nil
-        if let p = projects.first(where: { $0.id == id }) { AppLog.shared.event("Project removed", project: p, cause: cause) }
-        if let path = projects.first(where: { $0.id == id })?.path {
-            FaviconFetcher.removeCached(forProjectPath: path)
-            ProjectIconView.forget(path)
+        closeServer(id: id, cause: why)
+        closePreview(id: id, cause: why)
+        closeBuild(id: id, cause: why)
+        closeWorker(id: id, cause: why)
+        if let p = projects.first(where: { $0.id == id }) {
+            AppLog.shared.event("Project removed", project: p, cause: cause)
+            FaviconFetcher.removeCached(forProjectPath: p.path)
+            FaviconStore.forget(p.path)
         }
         projects.removeAll { $0.id == id }
         // Drop the removed project's entries from the in-app feed so no dead notification lingers
@@ -147,10 +146,6 @@ extension AppState {
     func setBuildMemoryGB(_ gb: Int, for id: Project.ID) { mutate(id) { $0.buildMemoryGB = max(1, gb) } }
     func setBuildMemoryAuto(_ auto: Bool, for id: Project.ID) { mutate(id) { $0.buildMemoryAuto = auto } }
 
-    /// Persist the dev-server heap level learned by the OOM autoscaler (AUTO mode), so the next
-    /// launch starts there instead of replaying 4→6→8.
-    func setAutoHeapGB(_ gb: Int, for id: Project.ID) { mutate(id) { $0.autoHeapGB = gb } }
-
     /// The OOM autoscaler just relaunched `id` with a `gb` heap: persist it as the learned level AND as
     /// the floor, so the shared-memory budget never squeezes the project back under a heap it already
     /// ran out of memory at (see `launchHeapGB`).
@@ -168,19 +163,17 @@ extension AppState {
     /// supervised run). Kept verbatim/ordered — trimming/skip-empty happens at injection time.
     func setEnv(_ env: [Project.EnvVar], for id: Project.ID) { mutate(id) { $0.env = env } }
 
-    /// Persist the last successful build's wall-clock duration — the ETA for the next build's
-    /// progress bar. Survives relaunch/reinstall (it rides along in projects.json).
     /// A server just became ready: if the project has no icon FILE, download the one its page declares (Next.js, for
     /// one, generates `app/icon.tsx` when served), so the project keeps an icon even with the server stopped.
     func fetchServedFavicon(for id: Project.ID) {
         guard let project = projects.first(where: { $0.id == id }),
-              ProjectIconView.projectFileIcon(for: project.path) == nil else { return }
+              FaviconStore.projectFileIcon(for: project.path) == nil else { return }
         let runner = [sessions[id], previews[id]].compactMap { $0 }.first { $0.state.isActive }
         guard let port = runner?.effectivePort else { return }
         let path = project.path
         Task { @MainActor in
             guard await FaviconFetcher.fetch(port: port, projectPath: path) != nil else { return }
-            ProjectIconView.forget(path)
+            FaviconStore.forget(path)
             FaviconStore.shared.bump()
         }
     }
@@ -197,32 +190,31 @@ extension AppState {
             }
         }
     }
+
+    /// Persist the last successful build's wall-clock duration — the ETA for the next build's
+    /// progress bar. Survives relaunch/reinstall (it rides along in projects.json).
     func setLastBuildSeconds(_ seconds: TimeInterval, for id: Project.ID) { mutate(id) { $0.lastBuildSeconds = seconds } }
 
     /// Manually override the package manager → regenerate the dev/build commands for it.
     func setPackageManager(_ pm: PackageManager, for id: Project.ID) {
-        mutate(id) {
-            let c = Detector.commands(path: $0.path, packageManager: pm)
-            $0.packageManager = pm
-            $0.devCommand = c.dev
-            $0.buildCommand = c.build
-            $0.workerCommand = c.worker
-            $0.previewCommand = c.preview
-        }
+        mutate(id) { Self.use(pm, in: &$0) }
     }
 
     /// Toggle package-manager auto. Turning it back on re-detects and restores the commands.
     func setPackageManagerAuto(_ auto: Bool, for id: Project.ID) {
         mutate(id) {
-            if auto {
-                let d = Detector.detect(path: $0.path)
-                $0.packageManager = d.packageManager
-                $0.devCommand = d.devCommand
-                $0.buildCommand = d.buildCommand
-                $0.workerCommand = d.workerCommand
-                $0.previewCommand = d.previewCommand
-            }
+            if auto { Self.use(Detector.packageManager(path: $0.path), in: &$0) }
             $0.packageManagerAuto = auto
         }
+    }
+
+    /// Set `pm` and the commands that go with it.
+    private static func use(_ pm: PackageManager, in project: inout Project) {
+        let c = Detector.commands(path: project.path, packageManager: pm)
+        project.packageManager = pm
+        project.devCommand = c.dev
+        project.buildCommand = c.build
+        project.workerCommand = c.worker
+        project.previewCommand = c.preview
     }
 }

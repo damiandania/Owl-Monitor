@@ -160,7 +160,8 @@ struct BranchWorktreeMenu: View {
     /// immediately) without turning the poll into a git-spawn loop.
     private func refreshListsOnOpen() {
         Task { @MainActor in
-            guard Date().timeIntervalSince(lastListReload) > 30 else { return }
+            // Not while another app is in front: nobody is opening the menu, and coming back reloads.
+            guard NSApp.isActive, Date().timeIntervalSince(lastListReload) > 30 else { return }
             lastListReload = Date()
             await reload()
         }
@@ -205,7 +206,10 @@ struct UncommittedDiffStat: View {
         }
         .animation(Motion.state(reduceMotion), value: stat)
         .task(id: project.path) { await reload() }
-        .onReceive(poll) { _ in Task { await reload() } }
+        .onReceive(poll) { _ in
+            guard NSApp.isActive else { return }   // coming back to the app catches up (below)
+            Task { await reload() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await reload() }
         }

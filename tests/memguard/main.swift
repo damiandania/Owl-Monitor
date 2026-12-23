@@ -99,8 +99,6 @@ chk(VolumeMath.gain(forPercent: 0) == 0 && VolumeMath.gain(forPercent: 100) == 1
 chk(abs(VolumeMath.gain(forPercent: 50) - 0.25) < 1e-6, "volume: 50 % is a quarter of the amplitude (square law)")
 chk((0..<100).allSatisfy { VolumeMath.gain(forPercent: $0) < VolumeMath.gain(forPercent: $0 + 1) }, "volume: the gain rises strictly with the percent")
 chk(VolumeMath.gain(forPercent: 150) == 1 && VolumeMath.gain(forPercent: -5) == 0, "volume: gain is clamped")
-chk(VolumeMath.parsePercent("70") == 70 && VolumeMath.parsePercent(" 0 ") == 0 && VolumeMath.parsePercent("100") == 100, "volume: parses 0…100")
-chk(VolumeMath.parsePercent("101") == nil && VolumeMath.parsePercent("-1") == nil && VolumeMath.parsePercent("loud") == nil && VolumeMath.parsePercent("") == nil, "volume: rejects anything else")
 chk(VolumeMath.defaultPercent < 100 && VolumeMath.defaultPercent > 0, "volume: the first-run volume is neither silent nor full scale")
 
 

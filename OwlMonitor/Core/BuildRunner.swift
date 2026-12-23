@@ -84,18 +84,8 @@ final class BuildRunner {
         pid = proc.pid
         process = proc
 
-        let stream = proc.chunks   // captured by the consume task; does NOT retain `proc`
-        consumeTask = Task { @MainActor [weak self, weak proc] in
-            for await chunk in stream {
-                guard let self else { continue }
-                switch chunk {
-                case .data(let data): self.ingest(data)
-                // This stream's own process, never `self.process` — see DevSession.start.
-                case .eof: proc?.cancelReader()
-                case .exit(let code): self.finish(code: code)
-                }
-            }
-        }
+        consumeTask = proc.consume(onData: { [weak self] in self?.ingest($0) },
+                                   onExit: { [weak self] in self?.finish(code: $0) })
     }
 
     /// Clear the on-screen log (⌘K). In-memory only: the full build log stays on disk, and it's
@@ -113,14 +103,11 @@ final class BuildRunner {
 
     private func ingest(_ data: Data) {
         // One observable mutation per chunk (not per line) — `logLines` is observed, so per-line
-        // appends re-render every observing view once per line. Trim with slack, in chunks:
-        // a per-line removeFirst is O(count) each time once the cap is reached.
+        // appends re-render every observing view once per line.
         let fresh = lineBuffer.ingest(data).filter { !LogNoise.isShellNoise($0) }
         guard !fresh.isEmpty else { return }
         logLines.append(contentsOf: fresh)
-        if logLines.count > maxLogLines + 200 {
-            logLines.removeFirst(logLines.count - maxLogLines)
-        }
+        logLines.trimLog(to: maxLogLines)
         // Mirror the FULL output to disk (unlike the capped in-memory buffer) so the whole error is
         // recoverable — that's the point of the file.
         if let data = fresh.map({ $0.strippedANSI + "\n" }).joined().data(using: .utf8) {

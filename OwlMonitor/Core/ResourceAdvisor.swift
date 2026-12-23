@@ -18,14 +18,14 @@ enum ResourceAdvisor {
     }
 
     struct Recommendation: Sendable, Identifiable {
-        let id: Int32          // pid; -1 = the aggregated managed dev-server tree
+        let id: Int32          // pid, or a supervised server's row id (-pid)
         let name: String
         let action: Action
         let severity: Severity
         let reason: String
         /// Managed dev process (our session tree) → safe to stop automatically.
         /// Foreign process → must be confirmed by the user before closing.
-        var managed: Bool { action == .stopDevServer || id == -1 }
+        var managed: Bool { action == .stopDevServer }
     }
 
     struct Advice: Sendable {
@@ -97,11 +97,7 @@ enum ResourceAdvisor {
         \(snapshot)
         """
 
-        let report = await ClaudeRunner.run(prompt: prompt, cwd: NSHomeDirectory(), model: model)
-        let names = Dictionary(procs.map { ($0.pid, $0.name) }, uniquingKeysWith: { a, _ in a })
-        let parsed = parse(report.text, names: names)
-        return Advice(summary: parsed.summary, recommendations: parsed.recs,
-                      isError: report.isError, costUSD: report.costUSD)
+        return await ask(prompt, procs: procs, model: model)
     }
 
     /// Never suggest killing these (the editor, the window server, core daemons, ourselves).
@@ -172,7 +168,7 @@ enum ResourceAdvisor {
     /// Returns only actionable kills (close a foreign process / stop the dev server).
     static func pressureKills(systemCPU: Double, systemMemPercent: Double, systemSwapPercent: Double,
                               coreCount: Int, procs: [Proc],
-                              model: String = "claude-haiku-4-5") async -> [Recommendation] {
+                              model: String) async -> [Recommendation] {
         let snapshot = snapshotText(systemCPU: systemCPU, systemMemPercent: systemMemPercent,
                                     coreCount: coreCount, procs: procs)
             + "\nSwap: \(Int(systemSwapPercent))% used"
@@ -191,11 +187,9 @@ enum ResourceAdvisor {
         --- snapshot ---
         \(snapshot)
         """
-        let report = await ClaudeRunner.run(prompt: prompt, cwd: NSHomeDirectory(), model: model)
-        let names = Dictionary(procs.map { ($0.pid, $0.name) }, uniquingKeysWith: { a, _ in a })
-        return parse(report.text, names: names).recs
+        return await ask(prompt, procs: procs, model: model).recommendations
             .filter { $0.action == .closeProcess || $0.action == .stopDevServer }
-            .filter { $0.id == -1 || !isProtected($0.name) }
+            .filter { !isProtected($0.name) }
     }
 
     /// Model-free fallback: heaviest foreign processes (and orphan dev servers), minus protected.
@@ -256,6 +250,11 @@ enum ResourceAdvisor {
         --- memory snapshot ---
         \(snapshot)
         """
+        return await ask(prompt, procs: procs, model: model)
+    }
+
+    /// Send `prompt` to Claude and parse the recommendations it answers with.
+    private static func ask(_ prompt: String, procs: [Proc], model: String?) async -> Advice {
         let report = await ClaudeRunner.run(prompt: prompt, cwd: NSHomeDirectory(), model: model)
         let names = Dictionary(procs.map { ($0.pid, $0.name) }, uniquingKeysWith: { a, _ in a })
         let parsed = parse(report.text, names: names)
@@ -274,11 +273,12 @@ enum ResourceAdvisor {
         let summary = obj["summary"] as? String ?? ""
         let rawRecs = obj["recommendations"] as? [[String: Any]] ?? []
         let recs: [Recommendation] = rawRecs.compactMap { r in
-            let pid = Int32((r["pid"] as? Int) ?? -1)
-            guard let action = Action(rawValue: (r["action"] as? String) ?? "keep") else { return nil }
+            // No pid, no recommendation: there is nothing it could safely act on.
+            guard let pid = (r["pid"] as? Int).flatMap(Int32.init(exactly:)),
+                  let action = Action(rawValue: (r["action"] as? String) ?? "keep") else { return nil }
             let severity = Severity(rawValue: (r["severity"] as? String) ?? "low") ?? .low
             let reason = r["reason"] as? String ?? ""
-            let name = names[pid] ?? (pid == -1 ? "Dev server" : "pid \(pid)")
+            let name = names[pid] ?? "pid \(pid)"
             return Recommendation(id: pid, name: name, action: action, severity: severity, reason: reason)
         }
         .sorted { $0.severity > $1.severity }

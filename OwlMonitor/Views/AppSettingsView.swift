@@ -100,6 +100,15 @@ struct AppSettingsView: View {
     }
 }
 
+private extension AppState {
+    /// A control bound straight to one app-wide setting: saved on every change, then `apply`.
+    func setting<Value: Sendable>(_ key: WritableKeyPath<AppSettings, Value> & Sendable,
+                                  then apply: @escaping @MainActor @Sendable (Value) -> Void = { _ in }) -> Binding<Value> {
+        Binding(get: { self.settings[keyPath: key] },
+                set: { self.settings[keyPath: key] = $0; self.persistSettings(); apply($0) })
+    }
+}
+
 // MARK: - General
 
 private struct GeneralSettings: View {
@@ -108,24 +117,24 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Theme", selection: theme) {
+                Picker("Theme", selection: app.setting(\.theme) { AppSettings.applyAppearance($0) }) {
                     ForEach(AppSettings.themes) { t in
                         Label(LocalizedStringKey(t.label), systemImage: t.icon).tag(t.id)
                     }
                 }
-                Picker("Terminal", selection: terminalTheme) {
+                Picker("Terminal", selection: app.setting(\.terminalTheme)) {
                     ForEach(AppSettings.terminalThemes) { t in
                         Label(LocalizedStringKey(t.label), systemImage: t.icon).tag(t.id)
                     }
                 }
-                Picker("Language", selection: language) {
+                Picker("Language", selection: app.setting(\.language) { AppSettings.applyLanguage($0) }) {
                     ForEach(AppSettings.languages, id: \.id) { Text(LocalizedStringKey($0.label)).tag($0.id) }
                 }
             } header: {
                 Text("Appearance")
             }
             Section("Open in") {
-                Picker("Browser", selection: browser) {
+                Picker("Browser", selection: app.setting(\.browser)) {
                     Text("System Default").tag(String?.none)
                     ForEach(app.installedBrowsers, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
@@ -138,23 +147,23 @@ private struct GeneralSettings: View {
                     Toggle(LocalizedStringKey(bar.label), isOn: barBinding(bar.id))
                         .controlSize(.mini)
                 }
-                Toggle("Show timeline charts", isOn: showCharts)
+                Toggle("Show timeline charts", isOn: app.setting(\.showCharts))
                     .controlSize(.mini)
             }
             Section("Menu bar") {
-                Toggle(isOn: showNotchBar) {
+                Toggle(isOn: app.setting(\.showNotchBar) { _ in app.statusDisplayDidChange?() }) {
                     Text("Show status beside the notch")
                     Text("Your running projects and the AI quota, while the built-in display is the only one.")
                 }
                 .controlSize(.mini)
-                Toggle(isOn: showMenuBarItem) {
+                Toggle(isOn: app.setting(\.showMenuBarItem) { _ in app.statusDisplayDidChange?() }) {
                     Text("Show the menu-bar item with an external display")
                     Text("It takes over from the notch when another display is connected.")
                 }
                 .controlSize(.mini)
             }
             Section("AI analysis") {
-                Picker("Model", selection: model) {
+                Picker("Model", selection: app.setting(\.analysisModel)) {
                     ForEach(AppSettings.models) { Text($0.label).tag($0.id) }
                 }
                 LabeledContent("Used for") {
@@ -163,21 +172,21 @@ private struct GeneralSettings: View {
                 }
             }
             Section("Behavior") {
-                Toggle("Auto-close orphaned dev processes under pressure", isOn: autoClose)
+                Toggle("Auto-close orphaned dev processes under pressure", isOn: app.setting(\.autoCloseOrphans))
                     .controlSize(.mini)
             }
             Section {
-                Picker("Default heap for new projects", selection: defaultMem) {
-                    ForEach(1...max(systemMaxGB, app.settings.defaultMemoryGB), id: \.self) {
+                Picker("Default heap for new projects", selection: app.setting(\.defaultMemoryGB)) {
+                    ForEach(1...max(app.systemRAMGB, app.settings.defaultMemoryGB), id: \.self) {
                         Text("\($0) GB").tag($0)
                     }
                 }
-                Toggle(isOn: shareHeap) {
+                Toggle(isOn: app.setting(\.shareHeapBudget)) {
                     Text("Share RAM between servers")
                     Text(heapBudgetSummary)
                 }
                 .controlSize(.mini)
-                Picker(selection: idleStop) {
+                Picker(selection: app.setting(\.idleStopMinutes)) {
                     ForEach(AppSettings.idleStopChoices, id: \.self) { minutes in
                         Text(idleStopLabel(minutes)).tag(minutes)
                     }
@@ -209,28 +218,9 @@ private struct GeneralSettings: View {
         .navigationTitle("General")
     }
 
-    /// Heap options cap at the machine's physical RAM.
-    private var systemMaxGB: Int { max(1, Int((app.systemSampler.totalMem / 1_073_741_824).rounded())) }
-
-    private var browser: Binding<String?> {
-        .init(get: { app.settings.browser }, set: { app.settings.browser = $0; app.persistSettings() })
-    }
     private var editor: Binding<String> {
         .init(get: { app.settings.editor ?? app.installedEditors.first ?? "" },
               set: { app.settings.editor = $0; app.persistSettings() })
-    }
-    private var showCharts: Binding<Bool> {
-        .init(get: { app.settings.showCharts }, set: { app.settings.showCharts = $0; app.persistSettings() })
-    }
-    private var showNotchBar: Binding<Bool> {
-        .init(get: { app.settings.showNotchBar }, set: {
-            app.settings.showNotchBar = $0; app.persistSettings(); app.statusDisplayDidChange?()
-        })
-    }
-    private var showMenuBarItem: Binding<Bool> {
-        .init(get: { app.settings.showMenuBarItem }, set: {
-            app.settings.showMenuBarItem = $0; app.persistSettings(); app.statusDisplayDidChange?()
-        })
     }
     private func barBinding(_ id: String) -> Binding<Bool> {
         .init(get: { app.settings.bars.contains(id) }, set: { on in
@@ -241,12 +231,6 @@ private struct GeneralSettings: View {
             }
             app.persistSettings()
         })
-    }
-    private var model: Binding<String> {
-        .init(get: { app.settings.analysisModel }, set: { app.settings.analysisModel = $0; app.persistSettings() })
-    }
-    private var autoClose: Binding<Bool> {
-        .init(get: { app.settings.autoCloseOrphans }, set: { app.settings.autoCloseOrphans = $0; app.persistSettings() })
     }
     private var softwareVolume: Binding<Bool> {
         .init(get: { app.settings.volumeEnabled }, set: { on in Task { _ = await app.volumeController.setEnabled(on) } })
@@ -274,15 +258,9 @@ private struct GeneralSettings: View {
             return "\(name) — \(why)"
         }
     }
-    private var shareHeap: Binding<Bool> {
-        .init(get: { app.settings.shareHeapBudget }, set: { app.settings.shareHeapBudget = $0; app.persistSettings() })
-    }
-    private var idleStop: Binding<Int> {
-        .init(get: { app.settings.idleStopMinutes }, set: { app.settings.idleStopMinutes = $0; app.persistSettings() })
-    }
     /// What the budget works out to on THIS Mac, so the toggle explains itself in real numbers.
     private var heapBudgetSummary: String {
-        let ram = systemMaxGB
+        let ram = app.systemRAMGB
         let reserve = MemoryGuard.reservedGB(systemGB: ram)
         let two = MemoryGuard.budgetedHeapGB(learnedGB: 99, floorGB: Project.minHeapGB, systemGB: ram, otherServers: 1)
         let three = MemoryGuard.budgetedHeapGB(learnedGB: 99, floorGB: Project.minHeapGB, systemGB: ram, otherServers: 2)
@@ -295,22 +273,6 @@ private struct GeneralSettings: View {
         case let m where m % 60 == 0: return String(format: String(localized: "After %d h"), m / 60)
         default: return String(format: String(localized: "After %d min"), minutes)
         }
-    }
-    private var defaultMem: Binding<Int> {
-        .init(get: { app.settings.defaultMemoryGB }, set: { app.settings.defaultMemoryGB = $0; app.persistSettings() })
-    }
-    private var theme: Binding<String> {
-        .init(get: { app.settings.theme }, set: {
-            app.settings.theme = $0; app.persistSettings(); AppSettings.applyAppearance($0)
-        })
-    }
-    private var terminalTheme: Binding<String> {
-        .init(get: { app.settings.terminalTheme }, set: { app.settings.terminalTheme = $0; app.persistSettings() })
-    }
-    private var language: Binding<String> {
-        .init(get: { app.settings.language }, set: {
-            app.settings.language = $0; app.persistSettings(); AppSettings.applyLanguage($0)
-        })
     }
 }
 
@@ -339,13 +301,13 @@ private struct NotificationsSettings: View {
             Section {
                 // The primary switch stays regular size; the categories it governs are mini (HIG:
                 // a regular switch for the primary setting, mini switches for the subordinate ones).
-                Toggle("Enable notifications", isOn: master)
+                Toggle("Enable notifications", isOn: app.setting(\.notificationsEnabled))
             } footer: {
                 Text("Crashes, failures and memory pressure play a sound and can break through Focus; the rest are silent. The last 5 also appear at the bottom of the sidebar.")
             }
             Section("Categories") {
                 ForEach(NotificationCatalog.all, id: \.id) { c in
-                    Toggle(isOn: categoryBinding(c.id)) {
+                    Toggle(isOn: isOn(c.id)) {
                         Label(LocalizedStringKey(c.label), systemImage: c.systemImage)
                     }
                     .controlSize(.mini)
@@ -380,32 +342,18 @@ private struct NotificationsSettings: View {
         NSWorkspace.shared.open(url)
     }
 
-    private var master: Binding<Bool> {
-        .init(get: { app.settings.notificationsEnabled },
-              set: { app.settings.notificationsEnabled = $0; app.persistSettings() })
-    }
     private var webhookURL: Binding<String> {
         .init(get: { app.settings.notifyWebhookURL },
               set: { app.settings.notifyWebhookURL = $0.trimmingCharacters(in: .whitespaces); app.persistSettings() })
     }
 
-    private func categoryBinding(_ c: NotificationCategory) -> Binding<Bool> {
-        .init(get: {
-            switch c {
-            case .failures: return app.settings.notifyFailures
-            case .recovery: return app.settings.notifyRecovery
-            case .builds:   return app.settings.notifyBuilds
-            case .pressure: return app.settings.notifyPressure
-            }
-        }, set: { on in
-            switch c {
-            case .failures: app.settings.notifyFailures = on
-            case .recovery: app.settings.notifyRecovery = on
-            case .builds:   app.settings.notifyBuilds = on
-            case .pressure: app.settings.notifyPressure = on
-            }
-            app.persistSettings()
-        })
+    private func isOn(_ c: NotificationCategory) -> Binding<Bool> {
+        switch c {
+        case .failures: app.setting(\.notifyFailures)
+        case .recovery: app.setting(\.notifyRecovery)
+        case .builds:   app.setting(\.notifyBuilds)
+        case .pressure: app.setting(\.notifyPressure)
+        }
     }
 }
 
@@ -531,8 +479,6 @@ private struct ProjectSettings: View {
     }
 
     /// Heap options cap at the machine's physical RAM (always include the current value).
-    private var systemMaxGB: Int { max(1, Int((app.systemSampler.totalMem / 1_073_741_824).rounded())) }
-
     private var memoryRow: some View {
         let auto = Binding(get: { live.memoryAuto }, set: { app.setMemoryAuto($0, for: project.id) })
         return row(icon: "memorychip.fill", name: "Memory", auto: auto) {
@@ -540,7 +486,7 @@ private struct ProjectSettings: View {
         } manual: {
             Picker("Memory", selection: Binding(get: { live.memoryGB },
                                           set: { app.setMemoryGB($0, for: project.id) })) {
-                ForEach(1...max(systemMaxGB, live.memoryGB), id: \.self) { Text("\($0) GB").tag($0) }
+                ForEach(1...max(app.systemRAMGB, live.memoryGB), id: \.self) { Text("\($0) GB").tag($0) }
             }
             .labelsHidden().fixedSize()
         }
@@ -555,7 +501,7 @@ private struct ProjectSettings: View {
         } manual: {
             Picker("Build memory", selection: Binding(get: { live.buildMemoryGB },
                                           set: { app.setBuildMemoryGB($0, for: project.id) })) {
-                ForEach(1...max(systemMaxGB, live.buildMemoryGB), id: \.self) { Text("\($0) GB").tag($0) }
+                ForEach(1...max(app.systemRAMGB, live.buildMemoryGB), id: \.self) { Text("\($0) GB").tag($0) }
             }
             .labelsHidden().fixedSize()
         }

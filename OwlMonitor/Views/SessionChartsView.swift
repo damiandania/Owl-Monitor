@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Per-project charts shown under the dashboard pills for the active dev/preview session: the
 /// supervised tree's CPU (per-core %, can exceed 100) and RAM (bytes), from `DevSession.history`
-/// (~1 Hz). Reads `history` INSIDE its own body so only this subtree re-renders each tick, never
+/// (every 2 s). Reads `history` INSIDE its own body so only this subtree re-renders each tick, never
 /// the whole `DashboardView`.
 struct SessionChartsView: View {
     let session: DevSession

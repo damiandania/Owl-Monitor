@@ -29,9 +29,7 @@ final class JSONFileStore<Payload: Codable> {
     /// `directory` defaults to `~/Library/Application Support/OwlMonitor` (created if needed);
     /// tests pass a temp directory.
     init(filename: String, version: Int, directory: URL? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OwlMonitor", isDirectory: true)
+        let base = directory ?? ActivityLog.directory
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         fileURL = base.appendingPathComponent(filename)
         self.version = version

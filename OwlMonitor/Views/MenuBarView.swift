@@ -43,7 +43,7 @@ struct MenuBarView: View {
     // MARK: - Quota
 
     private func quotaSubtitle(_ source: QuotaSource) -> String {
-        func left(_ used: Int) -> String { "\(max(0, min(100, 100 - used)))%" }
+        func left(_ used: Int) -> String { "\(QuotaSource.left(of: used))%" }
         switch source {
         case .claude:
             guard let q = app.claudeQuota else { return "—" }
@@ -74,9 +74,9 @@ struct MenuBarView: View {
     @ViewBuilder private var serversSection: some View {
         let external = app.systemSampler.processes.filter { $0.isExternalDev }
         // Live projects first, then by name, so what's running sits under the menu bar.
+        let live = Set(app.projects.filter { app.runControls(for: $0).contains(where: \.isLive) }.map(\.id))
         let projects = app.projects.sorted { a, b in
-            let la = app.runControls(for: a).contains { $0.isLive }
-            let lb = app.runControls(for: b).contains { $0.isLive }
+            let la = live.contains(a.id), lb = live.contains(b.id)
             return la != lb ? la : a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
 
@@ -159,7 +159,7 @@ struct MenuBarView: View {
     /// Aggregate status across a project's controls: failed (red) ▸ starting (orange) ▸ running
     /// (green) ▸ idle (gray).
     private func aggregate(_ controls: [RunControl]) -> (color: Color, label: String) {
-        if controls.contains(where: { $0.status.error != nil }) { return (.red, "Failed") }
+        if controls.contains(where: { $0.status.hasFailed }) { return (.red, "Failed") }
         if controls.contains(where: { $0.status.isInProgress }) { return (.orange, "Starting") }
         if controls.contains(where: { $0.status.showsStop })    { return (.green, "Running") }
         return (.secondary, "Idle")
@@ -426,24 +426,18 @@ private struct KeepAwakeChoices: View {
     @Environment(AppState.self) private var app
     let done: () -> Void
 
-    private static let durations: [(label: String, name: LocalizedStringKey, seconds: TimeInterval?)] = [
-        ("15m", "15 Minutes", 15 * 60), ("30m", "30 Minutes", 30 * 60), ("1h", "1 Hour", 60 * 60),
-        ("2h", "2 Hours", 2 * 60 * 60), ("∞", "Until turned off", nil),
-    ]
-
     var body: some View {
         let guardian = app.sleepGuard
         HStack(spacing: 4) {
-            ForEach(Self.durations.indices, id: \.self) { i in
-                let option = Self.durations[i]
+            ForEach(SleepGuard.choices) { option in
                 Button {
                     guardian.enable(for: option.seconds)
                     done()
                 } label: {
-                    Text(verbatim: option.label).monospacedDigit()
+                    Text(verbatim: option.short).monospacedDigit()
                 }
-                .help(option.name)
-                .accessibilityLabel(option.name)
+                .help(Text(option.name))
+                .accessibilityLabel(Text(option.name))
             }
             if guardian.isActive {
                 Button {

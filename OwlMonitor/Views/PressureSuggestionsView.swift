@@ -41,14 +41,7 @@ struct PressureSuggestionsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // Content tint, not glass: a pale warning wash, concentric with the terminal card around it.
         .background(.yellow.opacity(0.13), in: .cardInset)
-        .confirmationDialog(pendingKill.map { Text("Kill “\($0.name)”?") } ?? Text(verbatim: ""),
-                            isPresented: Binding(get: { pendingKill != nil }, set: { if !$0 { pendingKill = nil } }),
-                            titleVisibility: .visible, presenting: pendingKill) { rec in
-            Button("Kill Process", role: .destructive) { app.killSuggestion(rec) }
-            Button("Cancel", role: .cancel) {}
-        } message: { rec in
-            Text("Owl Monitor didn't start it (PID \(String(rec.id))). It ends at once and loses anything unsaved.")
-        }
+        .killConfirmation($pendingKill)
     }
 
     private func row(_ rec: ResourceAdvisor.Recommendation) -> some View {

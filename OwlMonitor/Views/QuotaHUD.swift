@@ -18,7 +18,12 @@ extension NSScreen {
     var hasNotch: Bool { safeAreaInsets.top > 0 }
 }
 
-enum QuotaSource { case claude, gpt }
+enum QuotaSource {
+    case claude, gpt
+
+    /// The probes report the percentage USED; the app shows what's left.
+    static func left(of used: Int) -> Int { max(0, min(100, 100 - used)) }
+}
 
 /// The current ChatGPT menu-bar glyph, supplied by the installed ChatGPT app. GPT quota probing
 /// already depends on this app's bundled Codex CLI, so this keeps the HUD aligned with its live icon.
@@ -34,26 +39,14 @@ struct QuotaHUDView: View {
     var claudeQuota: ClaudeQuotaMonitor
     var gptQuota: CodexQuotaMonitor
     var source: QuotaSource
-    var appState: AppState
     var barHeight: CGFloat
-    var onContentChange: () -> Void
     var onToggle: () -> Void
-    /// Colour of the non-brand text and glyphs. White on the notch's black bar; `.primary` in the
-    /// menu-bar item, which sits on a light or dark bar.
-    var labelColor: Color = .white
-    /// Hugs its content instead of filling the notch's quota stage (the menu-bar item sizes itself).
-    var compact = false
 
     var body: some View {
         // `.plain` takes the first click in this non-activating panel, and VoiceOver gets a button.
         Button(action: onToggle) { readout }
             .buttonStyle(.plain)
             .accessibilityHint("Switches between the Claude and GPT quota")
-            .onChange(of: claudeQuota.fiveHour == nil) { _, _ in onContentChange() }
-            .onChange(of: claudeQuota.sevenDay == nil) { _, _ in onContentChange() }
-            .onChange(of: claudeQuota.status) { _, _ in onContentChange() }
-            .onChange(of: gptQuota.hasData) { _, _ in onContentChange() }
-            .onChange(of: gptQuota.status) { _, _ in onContentChange() }
     }
 
     private var readout: some View {
@@ -76,7 +69,7 @@ struct QuotaHUDView: View {
                     .frame(width: 13, height: 13)
                 if gptQuota.status == .ok {
                     if let window = gptQuota.primary ?? gptQuota.secondary { gptMetric(window) }
-                    if !gptQuota.hasData { Text("—").foregroundStyle(labelColor.opacity(0.6)) }
+                    if !gptQuota.hasData { Text("—").foregroundStyle(Color.white.opacity(0.6)) }
                 } else {
                     statusBadge(gptQuota.status, cli: "Codex", reauth: "codex login")
                 }
@@ -84,8 +77,8 @@ struct QuotaHUDView: View {
         }
         .font(.callout.weight(.semibold)).monospacedDigit()     // 12 pt: fits the notch bar's height
         .imageScale(.medium)
-        .padding(.horizontal, compact ? 0 : 10)
-        .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? nil : barHeight)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: barHeight)
         .contentShape(Rectangle())
     }
 
@@ -100,7 +93,7 @@ struct QuotaHUDView: View {
             EmptyView()
         case .notInstalled:
             Image(systemName: "questionmark.circle")
-                .foregroundStyle(labelColor.opacity(0.6))
+                .foregroundStyle(Color.white.opacity(0.6))
                 .help("The \(cli) command-line tool isn't installed")
         case .signedOut:
             Image(systemName: "person.crop.circle.badge.exclamationmark")
@@ -114,7 +107,7 @@ struct QuotaHUDView: View {
     }
 
     private func claudeMetric(_ usedPercent: Int, _ color: Color) -> some View {
-        Text("\(remainingPercent(usedPercent))%")
+        Text("\(QuotaSource.left(of: usedPercent))%")
         .foregroundStyle(color)
         .help(claudeQuota.isStale
               ? "Claude quota left, not updated lately. Run a Claude session to refresh it."
@@ -122,15 +115,11 @@ struct QuotaHUDView: View {
     }
 
     private func gptMetric(_ window: CodexQuotaMonitor.Window) -> some View {
-        Text("\(remainingPercent(window.usedPercent))%")
-        .foregroundStyle(gptQuota.isStale ? labelColor.opacity(0.5) : labelColor)
+        Text("\(QuotaSource.left(of: window.usedPercent))%")
+        .foregroundStyle(gptQuota.isStale ? Color.white.opacity(0.5) : Color.white)
         .help(gptQuota.isStale
               ? "GPT quota left, not updated lately. Check that Codex is signed in."
               : "GPT quota left")
-    }
-
-    private func remainingPercent(_ usedPercent: Int) -> Int {
-        max(0, min(100, 100 - usedPercent))
     }
 
 }
@@ -369,9 +358,7 @@ final class QuotaHUDController {
         popover.behavior = .transient
 
         hosting = NSHostingView(rootView: QuotaHUDView(claudeQuota: claudeQuota, gptQuota: gptQuota,
-                                                       source: .claude, appState: appState,
-                                                       barHeight: barHeight,
-                                                       onContentChange: {}, onToggle: {}))
+                                                       source: .claude, barHeight: barHeight, onToggle: {}))
         statusHosting = NSHostingView(rootView: NotchStatusStrip(appState: appState, barHeight: barHeight,
                                                                  onZoneHover: { _ in }))
 
@@ -412,12 +399,7 @@ final class QuotaHUDController {
 
         appState.quotaSourceDidChange = { [weak self] in self?.updateQuotaView() }
         updateQuotaView()
-        updateStatusStrip()
-        // The SwiftUI strip observes individual state changes. This light poll only adjusts its AppKit
-        // host width as projects appear/disappear, so icons can grow out from the notch without jumps.
-        statusTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.updateStatusStrip() }
-        }
+        startStatusUpdates()
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(reposition),
@@ -428,10 +410,8 @@ final class QuotaHUDController {
 
     private func updateQuotaView() {
         hosting.rootView = QuotaHUDView(claudeQuota: claudeQuota, gptQuota: gptQuota,
-                                        source: quotaSource, appState: appState, barHeight: barHeight,
-                                        onContentChange: { [weak self] in
-                                            DispatchQueue.main.async { self?.reposition() }
-                                        }, onToggle: { [weak self] in self?.toggleQuotaSource() })
+                                        source: quotaSource, barHeight: barHeight,
+                                        onToggle: { [weak self] in self?.toggleQuotaSource() })
     }
 
     private func toggleQuotaSource() {
@@ -445,10 +425,25 @@ final class QuotaHUDController {
         if active {
             reposition()
             panel.orderFrontRegardless()
+            startStatusUpdates()
         } else {
+            statusTimer?.invalidate(); statusTimer = nil
             popover.performClose(nil)
             panel.orderOut(nil)
         }
+    }
+
+    /// The SwiftUI strip observes individual state changes. This light poll only adjusts its AppKit host
+    /// width as projects appear/disappear, so icons can grow out from the notch without jumps. It runs
+    /// only while the bar is on screen.
+    private func startStatusUpdates() {
+        updateStatusStrip()
+        statusTimer?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.updateStatusStrip() }
+        }
+        timer.tolerance = 0.1
+        statusTimer = timer
     }
 
     private func updateStatusStrip() {

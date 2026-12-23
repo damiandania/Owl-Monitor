@@ -16,7 +16,6 @@ extension AppState {
 
     func startLiveScan() { liveScan.start() }
     func stopLiveScan() { liveScan.stop() }
-    func resetLiveScan() { liveScan.reset() }
 
     // MARK: Project diagnosis — Claude explains why the SELECTED project's server/build failed,
     // reading the project's own config plus the supervisor's failure context (state/exit/lastError/log).
@@ -37,7 +36,6 @@ extension AppState {
     }
 
     func stopProjectDiagnosis() { projectJob.stop() }
-    func resetProjectDiagnosis() { projectJob.reset() }
 
     /// Assemble the supervisor's failure context for `project` from whichever runs exist — dev
     /// server, preview, build, worker — each with its state/exit/`lastError` and an ANSI-stripped log
@@ -88,10 +86,7 @@ extension AppState {
 
     func generateAdvice() {
         let s = systemSampler
-        let procs: [ResourceAdvisor.Proc] = s.processes.map {
-            .init(pid: $0.id, name: $0.name, cpuPerCore: $0.cpuPerCore,
-                  memMB: $0.memBytes / 1_048_576, managedDev: $0.isDevServer)
-        }
+        let procs = s.advisorProcs
         let cpu = s.systemCPU, mem = s.systemMemPercent, cores = s.coreCount
         let model = settings.analysisModel
         adviceJob.run {
@@ -101,7 +96,6 @@ extension AppState {
     }
 
     func stopAdvice() { adviceJob.stop() }
-    func resetAdvice() { adviceJob.reset() }
 
     // MARK: Doctor — Memory & RAM section: structured AI list of processes to close to free RAM.
 
@@ -110,10 +104,7 @@ extension AppState {
 
     func generateMemory() {
         let s = systemSampler
-        let procs: [ResourceAdvisor.Proc] = s.processes.map {
-            .init(pid: $0.id, name: $0.name, cpuPerCore: $0.cpuPerCore,
-                  memMB: $0.memBytes / 1_048_576, managedDev: $0.isDevServer)
-        }
+        let procs = s.advisorProcs
         let totalGB = s.totalMem / 1_073_741_824
         let usedPct = s.systemMemPercent
         let swapUsedGB = s.systemSwapUsed / 1_073_741_824
@@ -127,16 +118,13 @@ extension AppState {
     }
 
     func stopMemory() { memoryJob.stop() }
-    func resetMemory() { memoryJob.reset() }
 
     /// Apply a recommendation. Foreign-process closes MUST already be confirmed by the caller.
     /// The recommendation is removed from the Doctor lists immediately so the row disappears.
     func apply(_ r: ResourceAdvisor.Recommendation) {
         switch r.action {
         case .stopDevServer:
-            // The recommendation names ONE server (its synthetic id); only the aggregated row (-1) means all.
-            let cause = "a Doctor recommendation you applied"
-            if r.id == -1 { stopAllSessions(cause: cause) } else { stopServer(rowID: r.id, cause: cause) }
+            stopServer(rowID: r.id, cause: "a Doctor recommendation you applied")
         case .closeProcess:
             if r.id > 0 { Self.killPid(r.id) }   // foreign — caller has confirmed
         case .keep, .investigate:

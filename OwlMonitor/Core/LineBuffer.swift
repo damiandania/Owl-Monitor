@@ -11,10 +11,12 @@ struct LineBuffer {
         guard let text = String(data: data, encoding: .utf8) else { return [] }
         partial += text
         var lines: [String] = []
-        while let nl = partial.firstIndex(of: "\n") {
-            lines.append(String(partial[..<nl]))
-            partial.removeSubrange(...nl)
+        var start = partial.startIndex
+        while let nl = partial[start...].firstIndex(of: "\n") {
+            lines.append(String(partial[start..<nl]))
+            start = partial.index(after: nl)
         }
+        partial.removeSubrange(..<start)   // once per chunk, not once per line
         return lines
     }
 

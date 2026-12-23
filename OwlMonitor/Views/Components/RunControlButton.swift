@@ -18,7 +18,7 @@ enum RunStatus: Equatable {
     case serving(String)    // preview serving the production build — magenta, ■
     case done(String)       // finished OK (a build) — green, ▶
     case stopped            // cleanly stopped — red, ▶
-    case failed(String)     // crashed / errored — red, ▶; the String is the terminal error
+    case failed             // crashed / errored — red, ▶ and a ⚠︎ that opens the terminal error
 
     var label: String {
         switch self {
@@ -52,8 +52,7 @@ enum RunStatus: Equatable {
         switch self { case .running, .serving, .done: return true; default: return false }
     }
 
-    /// Terminal error to show in the popover (when set, the state word is an underlined link).
-    var error: String? { if case .failed(let e) = self { return e }; return nil }
+    var hasFailed: Bool { self == .failed }
 }
 
 /// One project run-control — dev server, worker, build or preview — as a native capsule button: the
@@ -65,6 +64,9 @@ enum RunStatus: Equatable {
 struct RunControlButton: View {
     let title: String
     let status: RunStatus
+    /// The terminal error of a failed run. A closure, so the log is only read (and observed) while the
+    /// error popover is open.
+    let errorText: () -> String
     /// The card's primary action — filled (`.borderedProminent`) rather than bordered.
     var prominent = false
     let onToggle: () -> Void
@@ -79,8 +81,8 @@ struct RunControlButton: View {
     var body: some View {
         HStack(spacing: 6) {
             toggleButton
-            if let error = status.error {
-                errorButton(error)
+            if status.hasFailed {
+                errorButton
                     .transition(.pop(reduceMotion: reduceMotion))
             }
         }
@@ -90,7 +92,7 @@ struct RunControlButton: View {
         .animation(Motion.state(reduceMotion), value: status)
         // One-shot punctuation for the two moments that matter: a crash shakes the control once, and
         // coming up / finishing OK pops it once. Neither plays on appearance, only on the change.
-        .shake(when: status.error != nil)
+        .shake(when: status.hasFailed)
         .pop(when: status.isSuccess)
     }
 
@@ -139,7 +141,7 @@ struct RunControlButton: View {
     }
 
     /// The red ⚠︎ beside a failed control: opens the terminal error in a popover.
-    private func errorButton(_ error: String) -> some View {
+    private var errorButton: some View {
         Button { showError = true } label: {
             Label("Show \(title) Error", systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.iconOnly)
@@ -150,7 +152,7 @@ struct RunControlButton: View {
         .controlSize(.large)
         .help("Show \(title) Error")
         .popover(isPresented: $showError, arrowEdge: .bottom) {
-            ErrorPopover(title: title, detail: error)
+            ErrorPopover(title: title, detail: errorText())
         }
     }
 }
@@ -167,7 +169,10 @@ private struct ErrorPopover: View {
                 Label("\(title) error", systemImage: "exclamationmark.triangle.fill")
                     .font(.headline).foregroundStyle(.red)
                 Spacer(minLength: 16)
-                CopyButton(text: detail, help: String(localized: "Copy the error"))
+                CopyButton(help: String(localized: "Copy the error")) { detail }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
             }
             ScrollView {
                 Text(detail.isEmpty ? "No output." : detail)

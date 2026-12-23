@@ -4,7 +4,6 @@ import Foundation
 struct IPCRequest: Codable, Sendable {
     var cmd: String          // "run"/"up" | "status" | "stop" | "restart" | "build" | "preview"
     var path: String?        // project path (run/up/build/stop/restart/preview) — defaults to the CLI's cwd
-    var name: String?        // reserved
     var gb: Int?             // heap override (run/up: dev heap; preview: build heap)
     var all: Bool?           // stop: stop every supervised server, not just this path's
     var sub: String?         // awake: "status" | "add" | "off"

@@ -172,7 +172,7 @@ with the decisions of PRs #3–#5.
 - **2026-10-14 — Force-close reaps by ownership tag only.** `stop --force` drops the project's runners (so it reads
   Idle and leaves the notch) and reaps tagged leftovers of that project; it never goes by folder or command line, so
   editors, terminals and Claude sessions there are safe. It is not `remove`.
-- **2026-10-14 — `iconPath` shares the app's resolver.** `ProjectIconView.faviconPath` is what the window uses to pick
+- **2026-10-14 — `iconPath` shares the app's resolver.** `FaviconStore.faviconPath` is what the window uses to pick
   a favicon, so the CLI and the app can't disagree.
 
 ## Volume

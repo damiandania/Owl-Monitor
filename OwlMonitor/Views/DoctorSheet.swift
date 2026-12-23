@@ -446,8 +446,7 @@ private struct ReportPane: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(report.text, forType: .string)
+                    NSPasteboard.copy(report.text)
                     copied = true
                 } label: {
                     Label(copied ? "Copied" : "Copy Report",

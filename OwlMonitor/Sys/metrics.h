@@ -42,10 +42,6 @@ int dm_system_swap(dm_mem_info *out);
 /// Returns the number of children written (>= 0), or -1 on error.
 int dm_child_pids(pid_t ppid, pid_t *out, int cap);
 
-/// Fills `out` (capacity `cap`) with all pids in process group `pgid`
-/// (includes the group leader). Returns the count written.
-int dm_pgrp_pids(pid_t pgid, pid_t *out, int cap);
-
 /// Fills `out` (capacity `cap`) with every pid whose session id == `sid`.
 /// Robust to re-parenting/process-group changes within the session.
 /// Returns the count written.

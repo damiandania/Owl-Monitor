@@ -26,7 +26,7 @@ enum MetricYAxis {
 
 /// The single line chart used for both the system timeline and the per-session charts. Pure
 /// consumer of `[MetricSeries]` + `MetricChartMath` — no sampling of its own. Kept intentionally
-/// jank-free at 2 Hz: line-only, animation disabled, a fixed sliding X domain, and downsampling
+/// jank-free every 2 s: line-only, animation disabled, a fixed sliding X domain, and downsampling
 /// past `maxRenderPoints`.
 struct MetricChart: View {
     let series: [MetricSeries]
@@ -82,7 +82,7 @@ struct MetricChart: View {
         }
         .chartXSelection(value: $selectedX)
         .frame(height: height)
-        .transaction { $0.animation = nil }   // no implicit animation on each 2 Hz redraw
+        .transaction { $0.animation = nil }   // no implicit animation on each redraw
     }
 
     // MARK: - Domain & labels

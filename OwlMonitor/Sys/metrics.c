@@ -225,28 +225,6 @@ int dm_child_pids(pid_t ppid, pid_t *out, int cap) {
     return count;
 }
 
-int dm_pgrp_pids(pid_t pgid, pid_t *out, int cap) {
-    for (int i = 0; i < cap; i++) {
-        out[i] = 0;
-    }
-    int r = proc_listpids(PROC_PGRP_ONLY, (uint32_t)pgid, out, cap * (int)sizeof(pid_t));
-    if (r <= 0) {
-        return 0;
-    }
-    int n = r / (int)sizeof(pid_t);
-    if (n > cap) {
-        n = cap;
-    }
-    // proc_listpids can leave zero gaps; compact the valid pids.
-    int w = 0;
-    for (int i = 0; i < n; i++) {
-        if (out[i] > 0) {
-            out[w++] = out[i];
-        }
-    }
-    return w;
-}
-
 int dm_session_pids(pid_t sid, pid_t *out, int cap) {
     static pid_t all[8192];
     int bytes = proc_listpids(PROC_ALL_PIDS, 0, all, (int)sizeof(all));
